@@ -128,7 +128,8 @@ export async function hydratePrimaryData() {
     const snapshot = await loadSnapshot();
     const localLast = Number(localStorage.getItem(LAST_SYNC_KEY) || 0);
     const hasLocal = Boolean(localStorage.getItem(KEYS.entries));
-    if (snapshot && (!hasLocal || snapshot.savedAt >= localLast)) {
+    const snapshotHasData = Boolean(snapshot && Array.isArray(snapshot.entries) && snapshot.entries.length);
+    if (snapshotHasData && (!hasLocal || snapshot.savedAt >= localLast)) {
       writeValue(KEYS.entries, snapshot.entries || []);
       writeValue(KEYS.cards, snapshot.cards || {});
       writeValue(KEYS.modules, snapshot.modules || {});
