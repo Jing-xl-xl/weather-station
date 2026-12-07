@@ -1,0 +1,9 @@
+title = "Weather Station secret scan"
+
+[allowlist]
+description = "Dependency lockfiles and example env only"
+paths = [
+  '''package-lock\.json''',
+  '''pnpm-lock\.yaml''',
+  '''\.env\.example''',
+]

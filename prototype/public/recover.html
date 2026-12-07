@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>天气台 · 恢复</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #102824; color: #f7f0e3; font-family: system-ui, sans-serif; }
+    main { text-align: center; max-width: 420px; padding: 28px; }
+    p { opacity: .7; font-size: 13px; line-height: 1.8; }
+    button { margin-top: 12px; border: 1px solid rgba(247,240,227,.3); background: transparent; color: inherit; padding: 10px 18px; border-radius: 99px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>正在恢复天气台</h1>
+    <p>清理旧的 Service Worker 和缓存。你的日记、卡册和足迹会保留在本机。</p>
+    <p id="status">正在清理…</p>
+    <button id="go" type="button">重新进入</button>
+  </main>
+  <script>
+    const status = document.getElementById('status');
+    const go = document.getElementById('go');
+    const home = new URL('./', location.href).href;
+    go.addEventListener('click', () => location.replace(home));
+    (async () => {
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+        const keys = await caches.keys();
+        await Promise.all(keys.map((key) => caches.delete(key)));
+        status.textContent = '旧缓存已清理，本地数据未删除。';
+        setTimeout(() => location.replace(home), 600);
+      } catch (error) {
+        status.textContent = '清理失败，请手动刷新或清除站点缓存（不要清除本地存储）。';
+      }
+    })();
+  </script>
+</body>
+</html>

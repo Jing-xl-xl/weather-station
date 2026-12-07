@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#102824"/>
+  <circle cx="256" cy="196" r="98" fill="#2f6d68" opacity=".55"/>
+  <path d="M96 318 256 220l160 98-160 92z" fill="#e7d7b8"/>
+  <path d="M96 318v38l160 92 160-92v-38l-160 92z" fill="#a99779"/>
+  <path d="M229 220h54v-92h-54z" fill="#d9c7a5"/>
+  <path d="M216 138c0-34 80-34 80 0" fill="#cf7464"/>
+  <circle cx="256" cy="108" r="16" fill="#edc77d"/>
+  <text x="256" y="448" text-anchor="middle" font-family="Songti SC,serif" font-size="48" fill="#f7f0e3">天气台</text>
+</svg>

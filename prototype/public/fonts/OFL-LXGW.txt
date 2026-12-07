@@ -1,0 +1,9 @@
+LXGW WenKai TC
+Copyright 2021 The LXGW WenKai Project Authors (https://github.com/lxgw/LxgwWenKaiTC)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is available with a FAQ at:
+https://openfontlicense.org
+
+The font may be bundled, embedded, redistributed and/or sold with software,
+provided that reserved font names are not used by derivative works.

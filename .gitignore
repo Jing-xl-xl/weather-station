@@ -1,0 +1,22 @@
+.DS_Store
+node_modules/
+**/node_modules/
+dist/
+prototype/dist/
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.local
+secrets/
+*.pem
+*.key
+*.log
+
+# Source art / research assets stay local (optimized WebP is in prototype/public/cards)
+/cards/
+/dsh-image-gen/
+/prototype/screenshots/
+/调研/
