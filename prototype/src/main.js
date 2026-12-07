@@ -5507,11 +5507,6 @@ function drawCardFront(entry, cardArt = null) {
   const hasCardArt = Boolean(cardArt && cardArt.complete && cardArt.naturalWidth);
   if (hasCardArt) {
     drawImageCover(ctx, cardArt, 0, 0, W, H);
-    ctx.save();
-    ctx.fillStyle = 'rgba(255,248,232,.78)';
-    ctx.font = '600 13px "PingFang SC", "Noto Sans SC", sans-serif';
-    ctx.fillText(`WEATHER STATION / ${(entry.date || '').replaceAll('-', '.')}`, 56, 62);
-    ctx.restore();
   } else {
   const sceneX = 30, sceneY = 0, sceneW = 1020, sceneH = 1210, sceneR = 112;
 
@@ -5606,7 +5601,7 @@ function drawCardFront(entry, cardArt = null) {
   ctx.save();
   ctx.shadowColor = 'rgba(70,50,35,.20)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = -4;
   vellumPath(ctx, 24, panelY, W - 48, H - panelY - 12);
-  ctx.fillStyle = 'rgba(255,249,238,.95)'; ctx.fill();
+  ctx.fillStyle = 'rgba(255,249,238,.992)'; ctx.fill();
   ctx.restore();
   ctx.save();
   vellumPath(ctx, 24, panelY, W - 48, H - panelY - 12);
