@@ -5783,6 +5783,7 @@ async function exportMoodCard() {
   entry.timeMinutes = timeState.minutes;
   entry.timePhase = timeState.phase;
   entry.timeMode = timeState.mode;
+  entry.cardId = cardIdFor(entry);
   entry.cardTheme = captureCardTheme();
   entry.controls = { ...weatherValues[state.weather] };
   saveMoods();
