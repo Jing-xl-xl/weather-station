@@ -4734,7 +4734,8 @@ async function exportCardForEntry(entry) {
     if (document.fonts?.ready) await document.fonts.ready;
     await DECOR_READY;
   } catch (error) {}
-  const canvas = drawCardFront(entry);
+  const cardArt = await loadCardArtForEntry(entry);
+  const canvas = drawCardFront(entry, cardArt);
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png', 0.97));
   if (!blob) return;
   const base = `天气台_${entry.date}_${SCENES[entry.sceneId]?.label || '云台'}_${VARIANTS[entry.weather]?.label || '天气'}_签牌`;
@@ -5468,7 +5469,28 @@ function textOverlap(a, b) {
   for (const x of A) if (B.has(x)) hit++;
   return hit / Math.min(A.size, B.size);
 }
-function drawCardFront(entry) {
+const CARD_ART_CACHE = new Map();
+function loadCardArtForEntry(entry) {
+  const card = cardFor(entry);
+  if (!card?.image) return Promise.resolve(null);
+  if (CARD_ART_CACHE.has(card.id)) return CARD_ART_CACHE.get(card.id);
+  const promise = new Promise((resolve) => {
+    const image = new Image();
+    image.decoding = 'async';
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = card.image;
+  });
+  CARD_ART_CACHE.set(card.id, promise);
+  return promise;
+}
+function drawImageCover(ctx, image, x, y, width, height) {
+  const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+  const drawW = image.naturalWidth * scale;
+  const drawH = image.naturalHeight * scale;
+  ctx.drawImage(image, x + (width - drawW) / 2, y + (height - drawH) / 2, drawW, drawH);
+}
+function drawCardFront(entry, cardArt = null) {
   const W = 1080, H = 1620;
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
@@ -5482,6 +5504,15 @@ function drawCardFront(entry) {
   const weather = VARIANTS[entry.weather] || VARIANTS.classic;
   const phaseMinutes = { dawn: 360, day: 720, dusk: 1080, night: 1320 }[entry.timePhase] || 720;
   const time = formatClock(Number.isFinite(entry.timeMinutes) ? entry.timeMinutes : phaseMinutes);
+  const hasCardArt = Boolean(cardArt && cardArt.complete && cardArt.naturalWidth);
+  if (hasCardArt) {
+    drawImageCover(ctx, cardArt, 0, 0, W, H);
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,248,232,.78)';
+    ctx.font = '600 13px "PingFang SC", "Noto Sans SC", sans-serif';
+    ctx.fillText(`WEATHER STATION / ${(entry.date || '').replaceAll('-', '.')}`, 56, 62);
+    ctx.restore();
+  } else {
   const sceneX = 30, sceneY = 0, sceneW = 1020, sceneH = 1210, sceneR = 112;
 
   // No top masthead: the scene starts at the top edge.
@@ -5567,6 +5598,8 @@ function drawCardFront(entry) {
   ctx.fillText((entry.sceneId || 'cloud').toUpperCase(), vx + vw / 2, vy + 170);
   ctx.textAlign = 'left';
   ctx.restore();
+
+  }
 
   // vellum text sheet: lower ~1/3
   const panelY = 1190;
@@ -5759,7 +5792,8 @@ async function exportMoodCard() {
     if (document.fonts?.ready) await document.fonts.ready;
     await DECOR_READY;
   } catch (error) {}
-  const canvas = drawCardFront(entry);
+  const cardArt = await loadCardArtForEntry(entry);
+  const canvas = drawCardFront(entry, cardArt);
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png', 0.97));
   if (!blob) return;
   const base = `天气台_${entry.date}_${SCENES[entry.sceneId]?.label || '云台'}_${VARIANTS[entry.weather]?.label || '天气'}_签牌`;
@@ -7230,4 +7264,4 @@ function animate(now) {
 }
 requestAnimationFrame(animate);
 
-window.__SPIKE__ = { scene, camera, renderer, setWeather, swapModule, state, previewCard: async () => { await DECOR_READY; const entry = getTodayMood(); return entry ? drawCardFront(entry).toDataURL('image/png') : null; } };
+window.__SPIKE__ = { scene, camera, renderer, setWeather, swapModule, state, previewCard: async () => { await DECOR_READY; const entry = getTodayMood(); if (!entry) return null; const cardArt = await loadCardArtForEntry(entry); return drawCardFront(entry, cardArt).toDataURL('image/png'); } };
