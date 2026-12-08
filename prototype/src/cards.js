@@ -11,15 +11,15 @@ export const CARD_WEATHERS = [
   { id: 'classic', label: 'SUNNY', zh: '晴', accent: '#d6a552' },
   { id: 'cloudy', label: 'CLOUDY', zh: '多云', accent: '#9cae9f' },
   { id: 'overcast', label: 'OVERCAST', zh: '阴', accent: '#8f9691' },
-  { id: 'rain', label: 'RAIN', zh: '雨', accent: '#668b98' },
-  { id: 'storm', label: 'STORM', zh: '雷雨', accent: '#596878' },
   { id: 'fog', label: 'FOG', zh: '雾', accent: '#a6ada3' },
+  { id: 'rain', label: 'RAIN', zh: '雨', accent: '#668b98' },
   { id: 'snow', label: 'SNOW', zh: '雪', accent: '#b9ced2' },
   { id: 'wind', label: 'WIND', zh: '风', accent: '#91aa98' },
+  { id: 'storm', label: 'STORM', zh: '暴风雨', accent: '#596878' },
 ];
 export const CARD_PHASES = [
   { id: 'dawn', label: '晨', en: 'DAWN', accent: '#d7a58b' },
-  { id: 'day', label: '昼', en: 'DAY', accent: '#d9c27b' },
+  { id: 'day', label: '日', en: 'DAY', accent: '#d9c27b' },
   { id: 'dusk', label: '暮', en: 'DUSK', accent: '#bf8068' },
   { id: 'night', label: '夜', en: 'NIGHT', accent: '#50677b' },
 ];

@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "ai": "node server/interpret.mjs"
+    "ai": "node server/interpret.mjs",
+    "test:cards": "node scripts/verify-cards.mjs",
+    "test:sw": "node scripts/verify-sw.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

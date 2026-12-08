@@ -27,6 +27,9 @@
     <div id="time-grade" aria-hidden="true"></div>
     <button class="mobile-weather-toggle" id="mobile-weather-toggle" type="button">天气</button>
     <div id="intro-veil">
+      <div class="intro-seam" aria-hidden="true"></div>
+      <div class="intro-lid top" aria-hidden="true"><span class="intro-lid-edge"></span></div>
+      <div class="intro-lid bottom" aria-hidden="true"><span class="intro-lid-edge"></span></div>
       <div class="intro-inner">
         <div class="intro-mark">天气台</div>
         <div class="intro-line"></div>
@@ -338,6 +341,14 @@
         </div>
         <input id="backup-file" type="file" accept="application/json,.json" hidden>
         <div class="backup-status" id="backup-status"></div>
+      </div>
+      <div class="offline-panel">
+        <div class="usage-head"><span>离线卡册</span><span class="backup-note" id="offline-cache-size">—</span></div>
+        <div class="offline-cache-status" id="offline-cache-status">检查离线缓存…</div>
+        <div class="backup-actions">
+          <button id="offline-download" type="button">下载完整卡册</button>
+          <button id="offline-clear" type="button">清理完整卡册</button>
+        </div>
       </div>
       <div class="install-panel">
         <div class="usage-head"><span>安装与存储</span></div>

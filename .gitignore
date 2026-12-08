@@ -20,3 +20,8 @@ secrets/
 /dsh-image-gen/
 /prototype/screenshots/
 /调研/
+
+# Local-only design backups, previews, and scratch capture files
+/prototype/backup/
+/prototype/intro-preview.*
+/cdp_shot2.js

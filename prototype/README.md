@@ -1,7 +1,8 @@
-# 天气台 · Three.js Scene 01（无水晶球版）
+# 天气台 · 应用说明
 
-一个漂浮的 Monument Valley 风格等轴测场景。  
-**水晶球已删除**：玻璃罩会把下半部染成桃色、底座接触一直漂浮、球内空间压缩；去掉后画面干净很多。
+天气台是一个漂浮场景 + 情绪天气记录 + 160 张固定卡牌的本地 Web 应用。
+
+卡牌编号、名称、导出和资源质量以 [卡牌交付规范](../docs/card-deck-spec.md) 为准。
 
 ![scene](screenshots/scene_01.png)
 
@@ -13,6 +14,39 @@ npm run dev
 ```
 
 打开 Vite 输出的本地地址；建议用 Chrome/Safari。
+
+## Test
+
+卡牌资产与目录校验：
+
+```bash
+npm run test:cards
+```
+
+Safari Service Worker 回归：
+
+```bash
+npm run test:sw
+```
+
+快速模式（跳过 85 张全图上限）：
+
+```bash
+npm run test:sw -- --quick
+```
+
+前置条件：`test:sw` 需要 macOS Safari 已开启「开发 → 允许远程自动化」。
+
+## Offline
+
+- 构建时生成 `precache-manifest.json`，Service Worker 预缓存 app shell；
+- 160 张缩略图进入独立 `weather-station-thumbs-v1` 缓存；
+- 全图进入 `weather-station-art-v1`，最多 80 张；
+- 首次在线加载后空闲预热缩略图；
+- 离线卡牌详情全图失败时回退缩略图；
+- 离线未缓存全图时阻止低清导出；
+- 离线 AI 直接走本地解析/模板总结；
+- 设置页可手动下载完整离线卡册（160 张全图，约 92.3MB），支持暂停和清理。
 
 ## What is implemented
 
@@ -31,11 +65,11 @@ npm run dev
 - **光照**：曝光 1.0；暖 key 2.0；冷 fill 0.7；暖 rim 0.5；环境光 0.9。
 - **材质**：石面哑光；金降低 metalness；水低粗糙；树鼠尾草/薄荷。
 - **微动效**：燕子、水面、浮石、落石、门内传送门；雨/雪/雾/闪电。
-- **变体系统**：`VARIANTS` + `?variant=`；右上角 6 个天气/场景分支。
+- **变体系统**：`VARIANTS` + `?variant=`；右上角 8 个天气分支。
 - **模块切换**：左下角 TOWER / GATE / BRIDGE；URL 参数 `tower=dome|spire`、`gate=single|arcade`、`bridge=arch|flat`。
 
 
-## Variants（同一个基础框架的六个分支）
+## Variants（同一个基础框架的八个天气分支）
 
 浏览器右上角切换，或直接用 URL：
 
@@ -61,7 +95,7 @@ npm run dev
 - **GATE**：`single` / `arcade`
 - **BRIDGE**：`arch` / `flat`
 
-示例：[Spire + Arcade](http://127.0.0.1:4174/?variant=classic&tower=spire&gate=arcade)
+示例：[Spire + Arcade](http://127.0.0.1:5173/?variant=classic&tower=spire&gate=arcade)
 
 ![spire](screenshots/module_spire.png)
 ![arcade gate](screenshots/module_arcade.png)
@@ -78,7 +112,7 @@ npm run dev
 - **点击小人**：暂停 / 继续行走。
 - **+ ADD**：新增树 / 仙人掌 / 石头，带落下 + 回弹动画。
 - **模块切换**：左下角 TOWER / GATE / BRIDGE，旧模块先退、新模块后进。
-- 右上角：6 个天气/场景分支，**单页切换，不刷新页面**。
+- 右上角：8 个天气分支，**单页切换，不刷新页面**。
 - 点击塔 / 门 / 桥：底部中央浮出上下文托盘；选择后两段式过渡。
 - **+ ADD**：拖出真实树/仙人掌/石头 ghost，拖到亮起的槽位松手放置；ghost 用对应模型，不是线框球。
 
@@ -151,21 +185,31 @@ npm run dev
 
 - 前端：`src/aiClient.js`；浏览器直连 DeepSeek `https://api.deepseek.com/chat/completions`。
 - `AI ⚙` 中填写 DeepSeek API Key，选择 `deepseek-chat` / `deepseek-reasoner`，点击 `连接 DeepSeek`。
-- Key 只存在 `sessionStorage`，刷新仍有效，关闭标签页/浏览器自动清除。
-- 不写 localStorage、不进 URL、不进源码、不进 Git。
+- Key 会加密后写入本机 localStorage，解密密钥保存在本机 IndexedDB；刷新和重新打开浏览器仍可用。
+- Key 不进 URL、不进源码、不进 Git。
 - 连接失败自动回退本地关键词解析。
-- `server/interpret.mjs` 仅作为可选的本地/自托管代理保留；当前 UI 不需要 Base URL 或 Proxy URL。
+- `server/interpret.mjs` 是遗留的可选本地代理，当前 UI 未接入；当前实际路径是浏览器直连 DeepSeek。
 
 ## Card export
 
 - 今日记录在底部显示 `导出卡片`。
-- 使用 WebGLRenderTarget 截取场景，2D Canvas 合成 1080×1440 PNG。
-- 默认不包含 AI 原文；备注会进入卡片。
+- 导出使用 `public/cards` 的全图卡图；卡图缺失时才回退到当前场景截图。
+- 输出为 `1080 × 1560` PNG：上方 `1080 × 1440` 卡图（3:4），下方 `120px` 文字条。
+- 默认导出签名句 / 参数行，不包含 AI 原文；不包含用户日记全文。
+- 导出源不得使用缩略图，也不得从低质量图片放大。
+
+## Fonts
+
+- 当前只打包 `public/fonts/LXGWWenKaiTC-Subset.ttf`（约 68KB）；
+- 子集包含固定诗句、160 个卡名用字和 ASCII 标点；
+- `MaShanZheng-Regular.ttf` 已删除；
+- 缺字时回退到 `"Kaiti SC"`, `"STKaiti"`, `serif`；
+- 不要再把 12MB 全量 LXGW 或 5.6MB MaShan 加回来，除非导出开始渲染任意用户文字。
 
 ## Session AI key / PWA
 
 - `AI ⚙` opens the DeepSeek setup drawer; only Key + Model are shown.
-- Key is sessionStorage only.
+- Key is encrypted and stored in local storage, with the decryption key in IndexedDB.
 - `public/manifest.webmanifest`, `public/sw.js`, `public/icon-192.png`, `public/icon-512.png`.
 - Mobile: `天气` toggle opens the compact weather panel; record/archive/settings become full-width sheets.
 - Secret protection: root `.gitignore`, `.gitleaks.toml`, `SECURITY.md`.
@@ -173,15 +217,16 @@ npm run dev
 ## DeepSeek direct mode
 
 - Open `AI ⚙`, paste a DeepSeek API key, choose `deepseek-chat` or `deepseek-reasoner`, then `连接 DeepSeek`.
-- The key is stored in `sessionStorage` only; closing the tab clears it.
+- The key is encrypted in local storage; the decryption key is kept in IndexedDB. Closing the tab does not remove it.
 - The browser calls `https://api.deepseek.com/chat/completions` directly. DeepSeek responds with CORS headers for browser origins.
 - If the key/network fails, the app automatically falls back to local parsing.
 - No API base URL or proxy fields are shown in the UI.
+- `server/interpret.mjs` is a legacy optional proxy and is not wired into the current UI.
 
 ## Scenes
 
 - Scene registry: 云台 `cloud`, 树冠 `canopy`, 苔原 `tundra`, 海崖 `cliff`, 沙丘 `dune`.
-- This round builds **云台 + 树冠**; the other three are reserved in the observation dial and disabled until their scene modules are built.
+- All five scenes are implemented and available in the observation dial.
 - `src/scenes/canopy.js` builds the floating tree-canopy station: giant tree, suspended room, warm lantern, rain chain, waterfall, snow caps, cat, weather vane.
 - Scene switching uses the small observation dial beside the title; it preserves weather and camera/rotation.
 - 云台 and 树冠 are preloaded in the same Three.js scene; switching never navigates or reloads the page. The `?scene=` query is removed after switching.
@@ -463,10 +508,11 @@ npm run dev
 ## Single handwritten art plaque
 
 - Export is now one 1080×1620 card (no back).
-- Bundled Ma Shan Zheng (OFL) at `public/fonts/MaShanZheng-Regular.ttf` and a license notice.
+- Ma Shan Zheng was originally bundled for this layout; it is now removed.
+- Current export uses the LXGW WenKai TC subset at `public/fonts/LXGWWenKaiTC-Subset.ttf`.
 - Mood line and `今日签文` use the handwritten face; metadata uses PingFang/Noto Sans.
 - Added a curated public-domain philosophical quote library keyed by emotion, with fixed attribution.
-- Export waits for `document.fonts.load('400 78px "Ma Shan Zheng"')`.
+- Export waits for `document.fonts.load('400 78px "LXGW WenKai TC"')`.
 - Card capture now temporarily applies the record's scene/weather/time and restores the page state afterwards.
 - Old records fall back to a phase-derived time and do not show `—`.
 
@@ -488,7 +534,7 @@ npm run dev
 - The lower text area is a translucent vellum sheet with a wavy top edge; title/body/signature/meta all sit there.
 - Export now syncs the record's scene/weather/time to the current observation selection before rendering.
 - Card exposure is lifted and the scene plate has its own sky gradient, avoiding a black silhouette on a light card.
-- Ma Shan remains available, but LXGW WenKai is the primary handwriting face.
+- Ma Shan has been removed; the current handwriting face is the LXGW WenKai TC subset.
 
 ## Big-scene plaque layout
 
@@ -589,12 +635,13 @@ npm run dev
 - Multiple entries per day; each entry has an independent time, scene, weather, controls, note and tags.
 - Backfill (`＋ 补记`) allows any past date, marked `补记`; future dates are blocked.
 - The card set is exactly `5 scenes × 8 weathers × 4 phases = 160`. A record unlocks the matching card; repeated encounters increase `相遇次数` without creating duplicates.
-- Card collection only renders collected cards; progress is shown as `n / 160`.
+- Card collection renders 160 tiles; uncollected cards remain as locked placeholders. Progress is shown as `n / 160`.
+- Card numbers and names follow `../docs/card-deck-spec.md`: `NO. 001–160`, `场景 · 天气 · 时间`; `storm` is `暴风雨`, `day` is `日`.
 - Card favorites are stored locally; card details list all related entries.
 - Reports support week (Monday start), month and year; stats count both entries and covered days.
 - `AI 总结` sends aggregated stats only (no diary text); without a key it falls back to a local template.
 - Local usage events are stored under `weather-station.usage.v1`, shown in `AI ⚙ → 本地足迹`, and can be cleared.
-- Card art slots: `public/cards/{scene}/{weather}/{phase}.webp`; missing art uses a procedural placeholder.
+- Card art: 160 full `1024 × 1365` WebP + 160 thumbnails `512 × 683` WebP under `public/cards/`; all 160 paths resolve. The card art carries its own number/name, and the UI text layer is intentionally kept, so duplicate text is expected.
 
 ## HUD contrast / scene modules
 

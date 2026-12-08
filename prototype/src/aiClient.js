@@ -195,7 +195,9 @@ function validateAI(data) {
 export async function interpretMood({ text = '', selectedEmotion = '' } = {}) {
   await hydrateAIConfig();
   const config = getAIConfig();
-  if (!config.apiKey) return localInterpret(text, selectedEmotion);
+  if (!config.apiKey || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+    return localInterpret(text, selectedEmotion);
+  }
   const endpoint = 'https://api.deepseek.com/chat/completions';
   const headers = {
     'Content-Type': 'application/json',
@@ -265,7 +267,9 @@ export async function generateReportNarrative({ periodLabel = '', stats = {} } =
   await hydrateAIConfig();
   const config = getAIConfig();
   const fallback = localReportNarrative({ ...stats, periodLabel });
-  if (!config.apiKey) return fallback;
+  if (!config.apiKey || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+    return fallback;
+  }
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);

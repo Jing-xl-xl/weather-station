@@ -132,7 +132,7 @@ const VARIANTS = {
 const WEATHER_IDS = ['classic', 'cloudy', 'overcast', 'rain', 'storm', 'fog', 'snow', 'wind'];
 const TIME_PHASES = {
   dawn: { label: '晨', en: 'DAWN' },
-  day: { label: '昼', en: 'DAY' },
+  day: { label: '日', en: 'DAY' },
   dusk: { label: '暮', en: 'DUSK' },
   night: { label: '夜', en: 'NIGHT' },
 };
@@ -195,6 +195,16 @@ const BASE_SPEC = {
 };
 
 let weatherBlend = null;
+const WEATHER_BLEND_MS = {
+  classic: 850,
+  cloudy: 850,
+  overcast: 850,
+  rain: 950,
+  snow: 950,
+  wind: 950,
+  fog: 1050,
+  storm: 1150,
+};
 let autoWeather = false;
 let autoTimer = 0;
 const WEATHER_CYCLE = ['classic', 'cloudy', 'overcast', 'rain', 'storm', 'fog', 'snow', 'wind'];
@@ -357,7 +367,7 @@ syncUI();
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
   alpha: true,
-  preserveDrawingBuffer: true,
+  preserveDrawingBuffer: false,
   powerPreference: 'high-performance',
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -1191,7 +1201,7 @@ function previewSceneModule(option) {
   });
   activeSceneGroup.add(group);
   pendingSceneModule = { option, group, slot: free, valid: check.ok, reason: check.reason };
-  sceneModuleTray.hidden = false;
+  showTrayElement(sceneModuleTray);
   sceneModuleTray.innerHTML = `
     <div class="scene-module-preview-title">${escapeHtml(option.label)} · ${check.ok ? '可放置' : '不可放置'}</div>
     <div class="scene-module-preview-desc">${escapeHtml(check.ok ? (option.desc || '') : check.reason)}</div>
@@ -1212,7 +1222,7 @@ function confirmSceneModule() {
 }
 function updateSceneModuleTray() {
   if (!sceneModuleTray) return;
-  if (activeSceneId === 'cloud') { sceneModuleTray.hidden = true; return; }
+  if (activeSceneId === 'cloud') { hideTrayElement(sceneModuleTray); return; }
   const options = SCENE_MODULES[activeSceneId] || [];
   const free = firstFreeSlot(activeSceneId);
   const placedOptions = new Set([...sceneModuleInstances.values()].filter((item) => item.sceneId === activeSceneId).map((item) => item.option.id));
@@ -1236,15 +1246,16 @@ function updateSceneModuleTray() {
 function toggleSceneModuleTray() {
   if (!sceneModuleTray) return;
   if (activeSceneId === 'cloud') return;
-  const next = sceneModuleTray.hidden;
-  if (next) {
+  const isOpen = sceneModuleTray.classList.contains('is-open');
+  if (!isOpen) {
     updateSceneModuleTray();
     showSceneSlotRings();
+    showTrayElement(sceneModuleTray);
   } else {
     clearSceneSlotRings();
     clearPendingSceneModule();
+    hideTrayElement(sceneModuleTray);
   }
-  sceneModuleTray.hidden = !next;
 }
 function addSceneModule(option, { restore = false, slotIndex = null } = {}) {
   if (!option || activeSceneId === 'cloud') return;
@@ -1271,7 +1282,7 @@ function addSceneModule(option, { restore = false, slotIndex = null } = {}) {
   saveSceneModuleState();
   if (!restore) {
     clearSceneSlotRings();
-    sceneModuleTray.hidden = true;
+    hideTrayElement(sceneModuleTray);
     updateSceneModuleCountUI();
     updateSceneUI();
     showToast(`${option.label} · 已放入${SCENES[sceneId].label}`);
@@ -1331,7 +1342,7 @@ function removeSceneModule(instance) {
   });
   sceneModuleInstances.delete(key);
   saveSceneModuleState();
-  sceneModuleTray.hidden = true;
+  hideTrayElement(sceneModuleTray);
   updateSceneModuleCountUI();
   updateSceneUI();
   showToast(`${instance.option.label} · 已移除`);
@@ -1339,7 +1350,7 @@ function removeSceneModule(instance) {
 function openSceneModuleActions(instance) {
   if (!instance) return;
   const { option } = instance;
-  sceneModuleTray.hidden = false;
+  showTrayElement(sceneModuleTray);
   sceneModuleTray.innerHTML = `
     <div class="scene-module-preview-title">${escapeHtml(option.label)}</div>
     <div class="scene-module-preview-desc">这个位置已经放置</div>
@@ -1441,8 +1452,8 @@ function updateSceneUI() {
     addButton.classList.remove('is-unavailable');
     addButton.title = cloudOnly ? '添加小物件' : '布置场景模块';
   }
-  if (addTray && !cloudOnly) addTray.hidden = true;
-  if (sceneModuleTray) sceneModuleTray.hidden = true;
+  if (addTray && !cloudOnly) hideTrayElement(addTray);
+  if (sceneModuleTray) hideTrayElement(sceneModuleTray);
   clearSceneSlotRings();
   clearPendingSceneModule();
   updateSceneModuleCountUI();
@@ -1485,6 +1496,7 @@ function cleanSceneQuery() {
 }
 function switchScene(id, { instant = false } = {}) {
   if (!SCENES[id] || !SCENES[id].available || id === activeSceneId || sceneTransitioning) return;
+  if (!instant && window.matchMedia('(prefers-reduced-motion: reduce)').matches) instant = true;
   const previous = SCENES[activeSceneId];
   const next = SCENES[id];
   const go = () => {
@@ -1510,13 +1522,9 @@ function switchScene(id, { instant = false } = {}) {
   if (instant) { go(); return; }
   sceneTransitioning = true;
   if (sceneVeil) sceneVeil.classList.add('is-on');
-  setTimeout(() => {
-    go();
-    setTimeout(() => {
-      if (sceneVeil) sceneVeil.classList.remove('is-on');
-      sceneTransitioning = false;
-    }, 360);
-  }, 240);
+  setTimeout(go, 120);
+  setTimeout(() => { if (sceneVeil) sceneVeil.classList.remove('is-on'); }, 240);
+  setTimeout(() => { sceneTransitioning = false; }, 420);
 }
 updateSceneUI();
 
@@ -1702,6 +1710,29 @@ document.querySelectorAll(".module-link").forEach((a) => {
   });
 });
 
+function showTrayElement(el) {
+  if (!el) return;
+  clearTimeout(el._trayHideTimer);
+  const wasHidden = el.hidden;
+  el.hidden = false;
+  if (!wasHidden) {
+    el.classList.add('is-open');
+    return;
+  }
+  el.classList.remove('is-open');
+  void el.offsetWidth;
+  requestAnimationFrame(() => el.classList.add('is-open'));
+}
+
+function hideTrayElement(el) {
+  if (!el) return;
+  el.classList.remove('is-open');
+  clearTimeout(el._trayHideTimer);
+  el._trayHideTimer = setTimeout(() => {
+    el.hidden = true;
+  }, 200);
+}
+
 const MODULE_TRAY = {
   tower: { title: "TOWER", options: [["dome", "DOME"], ["spire", "SPIRE"]], actions: [["WINDOWS", () => toggleTowerWindows()]] },
   gate: { title: "GATE", options: [["single", "SINGLE"], ["arcade", "ARCADE"]], actions: [["PORTAL", () => { playPortal(); sfxPortal(); }]] },
@@ -1750,10 +1781,10 @@ function openModuleTray(key) {
     trayOptions.appendChild(btn);
   }
   refreshTrayActive();
-  trayEl.hidden = false;
+  showTrayElement(trayEl);
 }
 function closeModuleTray() {
-  if (trayEl) trayEl.hidden = true;
+  if (trayEl) hideTrayElement(trayEl);
   trayKey = null;
 }
 document.querySelector(".tray-close")?.addEventListener("click", closeModuleTray);
@@ -2431,7 +2462,7 @@ addSnowCap(1.05, 0.04, 0.12, 0.05, 1.67, 0.92);
 addSnowCap(0.52, 0.045, 0.52, 0.05, 2.66, -0.12);
 addSnowCap(0.38, 0.04, 0.38, -0.88, 1.69, -0.18);
 
-function updateWeatherSurface(dt) {
+function updateWeatherSurface(dt, animate = true) {
   const v = VARIANTS[state.weather];
   const rainStrength = v.rain ? currentWeatherValue('rain', 0.85) : 0;
   const wetStrength = currentWeatherValue('wet', 0.72);
@@ -2451,15 +2482,17 @@ function updateWeatherSurface(dt) {
   puddleRimMat.opacity = weatherSurface.wetness * 0.30 * (1 - weatherSurface.snowCover * 0.4);
   for (const rim of puddleRims) rim.visible = weatherSurface.wetness > 0.015;
   puddleRippleMat.opacity = weatherSurface.wetness * 0.5 * (1 - weatherSurface.snowCover * 0.5);
-  for (let i = 0; i < puddleRipples.length; i++) {
-    const ring = puddleRipples[i];
-    ring.visible = weatherSurface.wetness > 0.15;
-    const pulse = 1 + Math.sin(performance.now() * 0.0018 + i * 1.7) * 0.16;
-    ring.scale.setScalar(pulse);
-  }
-  for (const p of puddles) {
-    p.visible = weatherSurface.wetness > 0.015;
-    p.scale.z = 0.94 + Math.sin(performance.now() * 0.001 + p.position.x) * 0.02;
+  if (animate) {
+    for (let i = 0; i < puddleRipples.length; i++) {
+      const ring = puddleRipples[i];
+      ring.visible = weatherSurface.wetness > 0.15;
+      const pulse = 1 + Math.sin(performance.now() * 0.0018 + i * 1.7) * 0.16;
+      ring.scale.setScalar(pulse);
+    }
+    for (const p of puddles) {
+      p.visible = weatherSurface.wetness > 0.015;
+      p.scale.z = 0.94 + Math.sin(performance.now() * 0.001 + p.position.x) * 0.02;
+    }
   }
   snowCapMat.opacity = weatherSurface.snowCover * 0.95;
   for (const cap of snowCaps) {
@@ -2639,7 +2672,7 @@ for (let i = 0; i < 26; i++) {
   windLeaves.push(leaf);
 }
 
-function updateCloudAndWind(dt) {
+function updateCloudAndWind(dt, animate = true) {
   const isCloudy = state.weather === 'cloudy';
   const isOvercast = state.weather === 'overcast';
   const isCloud = isCloudy || isOvercast;
@@ -2653,31 +2686,37 @@ function updateCloudAndWind(dt) {
   cloudGroup.visible = isCloud;
   cloudSprites.forEach(({ sprite, baseX, baseZ, phase }) => {
     sprite.material.opacity = isCloud ? (isOvercast ? 0.10 + gloom * 0.30 : 0.10 + cloud * 0.22) : 0;
-    sprite.position.x = baseX + Math.sin(now * 0.12 + phase) * 0.3;
-    sprite.position.z = baseZ + Math.cos(now * 0.1 + phase) * 0.18;
+    if (animate) {
+      sprite.position.x = baseX + Math.sin(now * 0.12 + phase) * 0.3;
+      sprite.position.z = baseZ + Math.cos(now * 0.1 + phase) * 0.18;
+    }
   });
 
   cloudDeck.visible = isOvercast;
   cloudDeckSprites.forEach(({ sprite, baseX, baseY, baseZ, phase }) => {
     sprite.material.opacity = isOvercast ? 0.12 + gloom * 0.36 : 0;
-    sprite.position.x = baseX + Math.sin(now * 0.08 + phase) * 0.35;
-    sprite.position.y = baseY + Math.sin(now * 0.05 + phase) * 0.08;
-    sprite.position.z = baseZ;
+    if (animate) {
+      sprite.position.x = baseX + Math.sin(now * 0.08 + phase) * 0.35;
+      sprite.position.y = baseY + Math.sin(now * 0.05 + phase) * 0.08;
+      sprite.position.z = baseZ;
+    }
   });
 
   windGroup.visible = isWind;
   windMaterial.opacity = isWind ? 0.22 + (wind + gust) * 0.38 : 0;
-  for (const line of windLines) {
-    line.position.x += dt * (0.6 + wind * 2.2 + gust * 1.4) * line.userData.speed;
-    if (line.position.x > 3.0) line.position.x = -3.0;
-    line.position.y = line.userData.baseY + Math.sin(now * 1.4 + line.userData.speed * 5) * 0.03;
+  if (animate) {
+    for (const line of windLines) {
+      line.position.x += dt * (0.6 + wind * 2.2 + gust * 1.4) * line.userData.speed;
+      if (line.position.x > 3.0) line.position.x = -3.0;
+      line.position.y = line.userData.baseY + Math.sin(now * 1.4 + line.userData.speed * 5) * 0.03;
+    }
   }
 
   windLeafGroup.visible = isWind;
   for (const leaf of windLeaves) {
     const amount = isWind ? 1 : 0;
     leaf.material.opacity = amount * (0.4 + (wind + gust) * 0.45);
-    if (isWind) {
+    if (isWind && animate) {
       leaf.position.x += dt * (0.8 + wind * 2.5 + gust * 2.0) * leaf.userData.speed;
       leaf.position.y += Math.sin(now * 2 + leaf.userData.phase) * 0.006;
       leaf.rotation.z += dt * (1.5 + wind * 2.0);
@@ -2690,17 +2729,19 @@ function updateCloudAndWind(dt) {
     }
   }
 
-  const sway = isWind ? 0.035 * (wind + gust) : 0;
-  for (const target of windSwayTargets) {
-    target.object.rotation.z = isWind
-      ? Math.sin(now * 1.6 + target.phase) * sway
-      : target.object.rotation.z * Math.exp(-dt * 4);
+  if (animate) {
+    const sway = isWind ? 0.035 * (wind + gust) : 0;
+    for (const target of windSwayTargets) {
+      target.object.rotation.z = isWind
+        ? Math.sin(now * 1.6 + target.phase) * sway
+        : target.object.rotation.z * Math.exp(-dt * 4);
+    }
   }
 }
 
 let fogAmount = P.fogWeather ? 1 : 0;
 
-function updateFogLayers(dt) {
+function updateFogLayers(dt, animate = true) {
   const target = state.weather === 'fog' ? 1 : 0;
   fogAmount += (target - fogAmount) * Math.min(1, dt * (target ? 0.8 : 0.35));
   const density = currentWeatherValue('density', 0.72);
@@ -2709,16 +2750,20 @@ function updateFogLayers(dt) {
   fogGroup.visible = fogAmount > 0.01;
   for (const sheet of fogSheets) {
     sheet.mesh.material.opacity = fogAmount * (0.12 + density * 0.20);
-    sheet.mesh.position.x = sheet.baseX + Math.sin(performance.now() * 0.00016 + sheet.phase) * 0.35 * drift;
-    sheet.mesh.position.y = sheet.baseY + (height - 0.48) * 0.55;
+    if (animate) {
+      sheet.mesh.position.x = sheet.baseX + Math.sin(performance.now() * 0.00016 + sheet.phase) * 0.35 * drift;
+      sheet.mesh.position.y = sheet.baseY + (height - 0.48) * 0.55;
+    }
   }
   for (const bank of fogBanks) {
     const sprite = bank.sprite;
     sprite.material.opacity = fogAmount * (0.22 + density * 0.24);
-    sprite.position.x = bank.baseX + Math.sin(performance.now() * 0.00018 * (0.5 + drift) + bank.phase) * 0.7;
-    sprite.position.y = bank.baseY + (height - 0.48) * 0.35;
-    const pulse = 1 + Math.sin(performance.now() * 0.0004 + bank.phase) * 0.05;
-    sprite.scale.set(2.0 * pulse, 1.1 * pulse, 1);
+    if (animate) {
+      sprite.position.x = bank.baseX + Math.sin(performance.now() * 0.00018 * (0.5 + drift) + bank.phase) * 0.7;
+      sprite.position.y = bank.baseY + (height - 0.48) * 0.35;
+      const pulse = 1 + Math.sin(performance.now() * 0.0004 + bank.phase) * 0.05;
+      sprite.scale.set(2.0 * pulse, 1.1 * pulse, 1);
+    }
   }
   fogWarmGlow.material.opacity = fogAmount * 0.62;
   fogWarmGlow.scale.setScalar(1.5 + density * 0.7);
@@ -3507,7 +3552,8 @@ function setWeather(id) {
   const from = state.weather;
   state.weather = id;
   // GARDEN is scene vegetation, not a weather preset; do not toggle it here.
-  weatherBlend = { from, to: id, t: 0 };
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  weatherBlend = { from, to: id, t: 0, duration: reduceMotion ? 1 : (WEATHER_BLEND_MS[id] || 900), startedAt: performance.now() };
   autoTimer = 0;
   syncUI();
   if (typeof updateProductUI === 'function') updateProductUI();
@@ -3644,9 +3690,18 @@ const signedCardClose = document.querySelector('#signed-card-close');
 const signedCardDone = document.querySelector('#signed-card-done');
 const signedCardDownload = document.querySelector('#signed-card-download');
 let signedCardDataUrl = '';
+let signedCardHighRes = false;
 const installAppBtn = document.querySelector('#install-app');
 const installHelp = document.querySelector('#install-help');
 const storageStatus = document.querySelector('#storage-status');
+const offlineCacheSize = document.querySelector('#offline-cache-size');
+const offlineCacheStatus = document.querySelector('#offline-cache-status');
+const offlineDownloadBtn = document.querySelector('#offline-download');
+const offlineClearBtn = document.querySelector('#offline-clear');
+const FULL_ART_CACHE = 'weather-station-full-v1';
+const ART_CACHE_NAME = 'weather-station-art-v1';
+let fullDownloadInProgress = false;
+let fullDownloadAbort = false;
 let deferredInstallPrompt = null;
 const reportPeriods = [...document.querySelectorAll('#report-periods button')];
 const reportRangeEl = document.querySelector('#report-range');
@@ -3683,6 +3738,7 @@ let currentEntryDate = localDateKey();
 let currentDetailEntry = null;
 let currentDetailCard = null;
 let cardSceneFilter = 'all';
+let cardCollectionAnimated = false;
 let cardWeatherFilter = 'all';
 let cardFavoriteOnly = false;
 let cardSortMode = 'default';
@@ -3690,6 +3746,7 @@ let reportPeriod = 'week';
 let reportAnchor = new Date();
 let reportNarrative = null;
 let reportSummaryExpanded = false;
+let reportAnimated = false;
 let reportNarrativeKey = '';
 let reportStatsCache = null;
 let activeLibraryTab = 'diary';
@@ -4264,13 +4321,106 @@ function showOverlay() {
 function scheduleOverlayHide() {
   if (!overlayEl) return;
   clearTimeout(overlayHideTimer);
-  overlayHideTimer = setTimeout(() => { overlayEl.hidden = true; }, 300);
+  overlayHideTimer = setTimeout(() => { overlayEl.hidden = true; }, 240);
 }
 function fillSettingsFields() {
   const cfg = getAIConfig();
   if (aiModelInput) aiModelInput.value = cfg.model || 'deepseek-chat';
   if (aiKeyInput) aiKeyInput.value = cfg.apiKey || '';
 }
+async function renderOfflineCachePanel() {
+  if (!offlineCacheStatus) return;
+  try {
+    const [fullCache, thumbCache, artCache] = await Promise.all([
+      caches.open(FULL_ART_CACHE),
+      caches.open(OFFLINE_THUMB_CACHE),
+      caches.open(ART_CACHE_NAME),
+    ]);
+    const [fullKeys, thumbKeys, artKeys] = await Promise.all([
+      fullCache.keys(), thumbCache.keys(), artCache.keys(),
+    ]);
+    const fullCount = fullKeys.length;
+    const thumbCount = thumbKeys.length;
+    const artCount = artKeys.length;
+    let usedMB = '';
+    try {
+      const estimate = await navigator.storage?.estimate?.();
+      if (estimate?.usage) usedMB = ` · 本机缓存 ${(estimate.usage / 1048576).toFixed(0)}MB`;
+    } catch (error) {}
+    if (offlineCacheSize) offlineCacheSize.textContent = `${fullCount} / ${CARD_TOTAL}${usedMB}`;
+    const counts = `缩略图 ${thumbCount}/160 · 最近全图 ${artCount}/80`;
+    if (fullDownloadInProgress) {
+      offlineCacheStatus.textContent = `正在下载完整卡册 · ${fullCount}/${CARD_TOTAL} · ${counts}`;
+      if (offlineDownloadBtn) offlineDownloadBtn.textContent = '取消下载';
+    } else if (fullCount >= CARD_TOTAL) {
+      offlineCacheStatus.textContent = `完整离线卡册已就绪 · ${counts} · 完整 160/160`;
+      if (offlineDownloadBtn) offlineDownloadBtn.textContent = '已完整缓存';
+    } else if (fullCount > 0) {
+      offlineCacheStatus.textContent = `完整卡册 ${fullCount}/160 · ${counts}`;
+      if (offlineDownloadBtn) offlineDownloadBtn.textContent = '继续下载';
+    } else {
+      offlineCacheStatus.textContent = `${counts} · 完整卡册未下载`;
+      if (offlineDownloadBtn) offlineDownloadBtn.textContent = '下载完整卡册';
+    }
+    if (offlineDownloadBtn) offlineDownloadBtn.disabled = fullDownloadInProgress || fullCount >= CARD_TOTAL;
+    if (offlineClearBtn) offlineClearBtn.disabled = fullDownloadInProgress || fullCount === 0;
+  } catch (error) {
+    offlineCacheStatus.textContent = '离线缓存检查失败';
+  }
+}
+
+async function downloadFullOfflineDeck() {
+  if (fullDownloadInProgress) {
+    fullDownloadAbort = true;
+    return;
+  }
+  if (!navigator.onLine) {
+    showToast('离线状态无法下载完整卡册');
+    return;
+  }
+  if (!window.confirm('完整离线卡册约 92.3MB（160 张全图），下载会占用本机缓存。继续？')) return;
+  fullDownloadInProgress = true;
+  fullDownloadAbort = false;
+  if (offlineDownloadBtn) {
+    offlineDownloadBtn.disabled = false;
+    offlineDownloadBtn.textContent = '取消下载';
+  }
+  if (offlineClearBtn) offlineClearBtn.disabled = true;
+  try {
+    const cache = await caches.open(FULL_ART_CACHE);
+    const cards = CARD_CATALOG.filter((card) => card.image);
+    let completed = (await cache.keys()).length;
+    for (let index = 0; index < cards.length; index += 2) {
+      if (fullDownloadAbort) break;
+      if (!navigator.onLine) {
+        showToast('网络已断开 · 下载已暂停');
+        break;
+      }
+      await Promise.allSettled(cards.slice(index, index + 2).map(async (card) => {
+        const request = new Request(card.image);
+        if (await cache.match(request)) return;
+        const response = await fetch(card.image, {
+          cache: 'no-store',
+          headers: { 'X-Offline-Warm': '1' },
+        });
+        if (response.ok) await cache.put(request, response);
+      }));
+      completed = (await cache.keys()).length;
+      if (offlineCacheSize) offlineCacheSize.textContent = `${completed} / ${CARD_TOTAL}`;
+      if (offlineCacheStatus) offlineCacheStatus.textContent = `正在下载完整卡册 · ${completed}/${CARD_TOTAL}`;
+    }
+    completed = (await cache.keys()).length;
+    if (completed >= CARD_TOTAL) showToast('完整离线卡册已就绪 · 160/160');
+    else if (fullDownloadAbort) showToast(`下载已暂停 · ${completed}/${CARD_TOTAL}`);
+  } catch (error) {
+    showToast('完整卡册下载中断 · 请检查存储空间');
+  } finally {
+    fullDownloadInProgress = false;
+    fullDownloadAbort = false;
+    await renderOfflineCachePanel();
+  }
+}
+
 async function openSettings() {
   if (!settingsDrawer) return;
   await hydrateAIConfig();
@@ -4279,6 +4429,7 @@ async function openSettings() {
   fillSettingsFields();
   updateAIPrivacyNote();
   renderUsage();
+  renderOfflineCachePanel();
   if (settingsStatusEl) settingsStatusEl.textContent = '';
   showOverlay();
   overlayEl.classList.add('is-open');
@@ -4294,7 +4445,7 @@ function closeSettings() {
   document.body.classList.remove('modal-open');
   if (aiKeyInput) aiKeyInput.value = '';
   scheduleOverlayHide();
-  setTimeout(() => { if (settingsBtn) settingsBtn.focus(); }, 300);
+  setTimeout(() => { if (settingsBtn) settingsBtn.focus(); }, 340);
 }
 function readSettingsFields() {
   return {
@@ -4343,7 +4494,7 @@ function openMoodSheet(entry = null, options = {}) {
   sheetOpen = true;
   document.body.classList.add('modal-open');
   updateProductUI();
-  setTimeout(() => sheetClose && sheetClose.focus(), 420);
+  setTimeout(() => sheetClose && sheetClose.focus(), 320);
 }
 function closeMoodSheet() {
   if (!sheetOpen) return;
@@ -4352,7 +4503,7 @@ function closeMoodSheet() {
   overlayEl.classList.remove('is-open');
   document.body.classList.remove('modal-open');
   scheduleOverlayHide();
-  setTimeout(() => { if (recordBtn) recordBtn.focus(); }, 300);
+  setTimeout(() => { if (recordBtn) recordBtn.focus(); }, 240);
 }
 function captureCardTheme() {
   const root = getComputedStyle(document.documentElement);
@@ -4466,9 +4617,14 @@ async function showSignedCard(entry) {
     if (document.fonts?.ready) await document.fonts.ready;
     await DECOR_READY;
     const cardArt = await loadCardArtForEntry(entry);
+    signedCardHighRes = hasHighResolutionArt(cardArt);
     const canvas = drawCardFront(entry, cardArt);
     signedCardDataUrl = canvas.toDataURL('image/png');
     signedCardImage.src = signedCardDataUrl;
+    if (signedCardDownload) {
+      signedCardDownload.disabled = !signedCardHighRes;
+      signedCardDownload.textContent = signedCardHighRes ? '保存签牌' : '联网后保存高清';
+    }
     signedCardModal.classList.add('is-open');
     signedCardModal.setAttribute('aria-hidden', 'false');
   } catch (error) {
@@ -4477,6 +4633,10 @@ async function showSignedCard(entry) {
 }
 function downloadSignedCard() {
   if (!signedCardDataUrl) return;
+  if (!signedCardHighRes) {
+    showToast('高清卡图未缓存 · 联网后再保存');
+    return;
+  }
   const a = document.createElement('a');
   a.href = signedCardDataUrl;
   a.download = `天气台_${localDateKey()}_签牌.png`;
@@ -4538,6 +4698,7 @@ function saveMood() {
   viewingMoodId = null;
   closeMoodSheet();
   updateProductUI();
+  invalidateReport();
   showSignedCard(entry);
   if (unlocked.isNew) {
     const total = Object.keys(cardUnlocks).length;
@@ -4556,7 +4717,7 @@ function entryTimeLabel(entry) {
   return new Date(entry.createdAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 }
 function entryWeatherLabel(entry) {
-  return `${SCENES[entry.sceneId]?.label || '云台'} · ${VARIANTS[entry.weather]?.label || 'SUNNY'} · ${TIME_PHASES[entry.timePhase]?.label || '昼'}`;
+  return `${SCENES[entry.sceneId]?.label || '云台'} · ${VARIANTS[entry.weather]?.label || 'SUNNY'} · ${TIME_PHASES[entry.timePhase]?.label || '日'}`;
 }
 function cardFaceElement(card, { compact = false, full = false, locked = false } = {}) {
   const face = document.createElement('div');
@@ -4575,13 +4736,21 @@ function cardFaceElement(card, { compact = false, full = false, locked = false }
     if (title) title.textContent = '尚未收集';
   }
   if (!locked) {
-  const art = new Image();
-  art.className = 'card-art';
-  art.alt = '';
-  art.loading = 'lazy';
-  face.prepend(art);
-  art.onerror = () => art.remove();
-  art.src = full ? card.image : (card.thumb || card.image);
+    const art = new Image();
+    let triedThumb = false;
+    art.className = 'card-art';
+    art.alt = '';
+    art.loading = 'lazy';
+    face.prepend(art);
+    art.onerror = () => {
+      if (full && !triedThumb && card.thumb) {
+        triedThumb = true;
+        art.src = card.thumb;
+        return;
+      }
+      art.remove();
+    };
+    art.src = full ? card.image : (card.thumb || card.image);
   }
   if (!compact) {
     const mark = document.createElement('span');
@@ -4629,8 +4798,10 @@ function renderCardFilters() {
     }
   }
 }
-function renderCardCollection() {
+function renderCardCollection({ animate = false } = {}) {
   if (!cardGrid) return;
+  const shouldAnimate = Boolean(animate);
+  if (shouldAnimate) cardCollectionAnimated = true;
   renderCardFilters();
   const query = (cardSearch?.value || '').trim().toLowerCase();
   const filtered = CARD_CATALOG
@@ -4669,9 +4840,9 @@ function renderCardCollection() {
   filtered.forEach((card, index) => {
     const unlock = cardUnlocks[card.id];
     const tile = document.createElement('button');
-    tile.style.animationDelay = `${Math.min(index * 6, 180)}ms`;
     tile.type = 'button';
-    tile.className = `card-tile${unlock ? '' : ' is-locked'}`;
+    tile.className = `card-tile${unlock ? '' : ' is-locked'}${shouldAnimate ? ' is-animating' : ''}`;
+    if (shouldAnimate) tile.style.animationDelay = `${Math.min(index * 6, 180)}ms`;
     tile.appendChild(cardFaceElement(card, { locked: !unlock }));
     const meta = document.createElement('div');
     meta.className = 'card-tile-meta';
@@ -4760,7 +4931,7 @@ function renderArchive() {
       const body = document.createElement('span');
       const weather = document.createElement('span');
       weather.className = 'archive-entry-weather';
-      weather.textContent = `${VARIANTS[entry.weather]?.label || 'SUNNY'} · ${SCENES[entry.sceneId]?.label || '云台'} · ${TIME_PHASES[entry.timePhase]?.label || '昼'}${entry.backfilled ? ' · 补记' : ''}`;
+      weather.textContent = `${VARIANTS[entry.weather]?.label || 'SUNNY'} · ${SCENES[entry.sceneId]?.label || '云台'} · ${TIME_PHASES[entry.timePhase]?.label || '日'}${entry.backfilled ? ' · 补记' : ''}`;
       const note = document.createElement('span');
       note.className = 'archive-entry-note';
       note.textContent = entry.note || entry.text || (entry.tags || []).map((tag) => `#${tag}`).join(' ') || '没有留下文字';
@@ -4867,6 +5038,10 @@ async function exportCardForEntry(entry) {
     await DECOR_READY;
   } catch (error) {}
   const cardArt = await loadCardArtForEntry(entry);
+  if (!hasHighResolutionArt(cardArt)) {
+    showToast('高清卡图未缓存 · 联网后再导出');
+    return;
+  }
   const canvas = drawCardFront(entry, cardArt);
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png', 0.97));
   if (!blob) return;
@@ -4928,7 +5103,7 @@ function shiftReport(type, delta) {
   else reportAnchor = new Date(reportAnchor.getFullYear() + delta, 0, 1);
   reportNarrative = null;
   reportSummaryExpanded = false;
-  renderReport();
+  renderReport({ animate: true });
 }
 function entriesInRange(range) {
   return moodEntries.filter((entry) => entry.date >= range.startKey && entry.date <= range.endKey);
@@ -5178,12 +5353,22 @@ function commitDemoData({ replace = false } = {}) {
     setTimeout(() => location.replace(location.pathname), 500);
   }).catch(() => location.replace(location.pathname));
 }
-function renderReport() {
+function invalidateReport() {
+  reportStatsCache = null;
+  reportNarrative = null;
+  reportNarrativeKey = '';
+  if (archiveOpen && activeLibraryTab === 'reports') renderReport();
+}
+function renderReport({ animate = false } = {}) {
   if (!reportContent) return;
+  const shouldAnimate = Boolean(animate);
+  if (shouldAnimate) reportAnimated = true;
+  reportContent.classList.toggle('is-animating', shouldAnimate);
   const range = reportRange(reportPeriod, reportAnchor);
   const entries = entriesInRange(range);
   const stats = buildReportStats(range, entries);
   reportStatsCache = { range, entries, stats };
+
   if (reportRangeEl) reportRangeEl.textContent = reportLabel(reportPeriod, range);
   reportPeriods.forEach((button) => button.classList.toggle('is-active', button.dataset.period === reportPeriod));
   if (!entries.length) {
@@ -5467,8 +5652,8 @@ function switchLibraryTab(tab) {
     if (panel) panel.hidden = key !== tab;
   }
   if (tab === 'diary') renderArchive();
-  if (tab === 'cards') renderCardCollection();
-  if (tab === 'reports') renderReport();
+  if (tab === 'cards') renderCardCollection({ animate: !cardCollectionAnimated });
+  if (tab === 'reports') renderReport({ animate: !reportAnimated });
   if (tab === 'reports') logUsage('report_opened');
 }
 function openArchive() {
@@ -5495,7 +5680,7 @@ function closeArchive() {
   overlayEl.classList.remove('is-open');
   document.body.classList.remove('modal-open');
   scheduleOverlayHide();
-  setTimeout(() => { if (archiveEntryBtn) archiveEntryBtn.focus(); }, 300);
+  setTimeout(() => { if (archiveEntryBtn) archiveEntryBtn.focus(); }, 340);
 }
 function previewArchiveEntry(entry) {
   viewingMoodId = entry.id;
@@ -5929,20 +6114,62 @@ function textOverlap(a, b) {
   return hit / Math.min(A.size, B.size);
 }
 const CARD_ART_CACHE = new Map();
-function loadCardArtForEntry(entry) {
-  const card = cardFor(entry);
-  if (!card?.image) return Promise.resolve(null);
-  if (CARD_ART_CACHE.has(card.id)) return CARD_ART_CACHE.get(card.id);
-  const promise = new Promise((resolve) => {
+const CARD_ART_CACHE_LIMIT = 12;
+const CARD_ART_THUMB_CACHE = new Map();
+const CARD_ART_THUMB_CACHE_LIMIT = 24;
+
+function loadImageSource(url) {
+  return new Promise((resolve) => {
     const image = new Image();
     image.decoding = 'async';
     image.onload = () => resolve(image);
     image.onerror = () => resolve(null);
-    image.src = card.image;
+    image.src = url;
   });
-  CARD_ART_CACHE.set(card.id, promise);
+}
+
+function loadCardThumb(card) {
+  if (CARD_ART_THUMB_CACHE.has(card.id)) {
+    const cached = CARD_ART_THUMB_CACHE.get(card.id);
+    CARD_ART_THUMB_CACHE.delete(card.id);
+    CARD_ART_THUMB_CACHE.set(card.id, cached);
+    return cached;
+  }
+  const promise = loadImageSource(card.thumb || card.image);
+  CARD_ART_THUMB_CACHE.set(card.id, promise);
+  while (CARD_ART_THUMB_CACHE.size > CARD_ART_THUMB_CACHE_LIMIT) {
+    CARD_ART_THUMB_CACHE.delete(CARD_ART_THUMB_CACHE.keys().next().value);
+  }
   return promise;
 }
+
+function loadCardArtForEntry(entry) {
+  const card = cardFor(entry);
+  if (!card?.image) return Promise.resolve(null);
+  if (CARD_ART_CACHE.has(card.id)) {
+    const cached = CARD_ART_CACHE.get(card.id);
+    CARD_ART_CACHE.delete(card.id);
+    CARD_ART_CACHE.set(card.id, cached);
+    return cached;
+  }
+  const promise = loadImageSource(card.image)
+    .then((image) => image || loadCardThumb(card))
+    .then((image) => {
+      // Never keep a thumbnail in the full-art slot; a later online attempt should retry full art.
+      if (!image || image.naturalWidth < 1000) CARD_ART_CACHE.delete(card.id);
+      return image;
+    });
+  CARD_ART_CACHE.set(card.id, promise);
+  while (CARD_ART_CACHE.size > CARD_ART_CACHE_LIMIT) {
+    CARD_ART_CACHE.delete(CARD_ART_CACHE.keys().next().value);
+  }
+  return promise;
+}
+
+function hasHighResolutionArt(image) {
+  return Boolean(image && image.naturalWidth >= 1000);
+}
+
 function drawImageCover(ctx, image, x, y, width, height) {
   const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
   const drawW = image.naturalWidth * scale;
@@ -6111,6 +6338,10 @@ async function exportMoodCard() {
     await DECOR_READY;
   } catch (error) {}
   const cardArt = await loadCardArtForEntry(entry);
+  if (!hasHighResolutionArt(cardArt)) {
+    showToast('高清卡图未缓存 · 联网后再导出');
+    return;
+  }
   const canvas = drawCardFront(entry, cardArt);
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png', 0.97));
   if (!blob) return;
@@ -6133,8 +6364,87 @@ async function exportMoodCard() {
   showToast('手写签牌已生成');
 }
 if (exportCardBtn) exportCardBtn.addEventListener('click', exportMoodCard);
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL || '/'}sw.js`, { scope: import.meta.env.BASE_URL || '/', updateViaCache: 'none' }).catch(() => {}));
+if (offlineDownloadBtn) offlineDownloadBtn.addEventListener('click', downloadFullOfflineDeck);
+if (offlineClearBtn) offlineClearBtn.addEventListener('click', async () => {
+  if (fullDownloadInProgress) return;
+  await caches.delete(FULL_ART_CACHE);
+  showToast('已清理完整离线卡册');
+  renderOfflineCachePanel();
+});
+
+const OFFLINE_THUMB_CACHE = 'weather-station-thumbs-v1';
+let thumbWarmStarted = false;
+let thumbWarmScheduled = false;
+
+function setOfflineCacheStatus(text) {
+  if (storageStatus) storageStatus.textContent = text;
+}
+
+async function warmOfflineThumbs() {
+  if (thumbWarmStarted || !navigator.onLine) return;
+  if (navigator.connection?.saveData) return;
+  if (['slow-2g', '2g'].includes(navigator.connection?.effectiveType)) return;
+  thumbWarmStarted = true;
+  try {
+    const cache = await caches.open(OFFLINE_THUMB_CACHE);
+    const urls = CARD_CATALOG.map((card) => card.thumb).filter(Boolean);
+    let completed = 0;
+    for (let index = 0; index < urls.length; index += 4) {
+      if (!navigator.onLine) {
+        thumbWarmStarted = false;
+        return;
+      }
+      await Promise.allSettled(urls.slice(index, index + 4).map(async (url) => {
+        const request = new Request(url);
+        if (await cache.match(request)) return;
+        const response = await fetch(url, { cache: 'no-store' });
+        if (response.ok) await cache.put(request, response);
+      }));
+      completed = (await cache.keys()).length;
+      setOfflineCacheStatus(`离线卡册准备中 · 缩略图 ${completed}/${urls.length}`);
+      if (completed >= urls.length) break;
+    }
+    completed = (await cache.keys()).length;
+    if (completed >= urls.length) {
+      setOfflineCacheStatus(`离线卡册已就绪 · 缩略图 ${urls.length}/${urls.length}`);
+    } else {
+      thumbWarmStarted = false;
+      setOfflineCacheStatus(`离线卡册部分就绪 · 缩略图 ${completed}/${urls.length} · 联网后继续`);
+    }
+  } catch (error) {
+    thumbWarmStarted = false;
+    setOfflineCacheStatus('离线卡册准备中断 · 联网后重试');
+  }
+}
+
+function scheduleThumbWarmup() {
+  if (thumbWarmScheduled) return;
+  thumbWarmScheduled = true;
+  const run = () => {
+    thumbWarmScheduled = false;
+    warmOfflineThumbs();
+  };
+  if ('requestIdleCallback' in window) {
+    requestIdleCallback(run, { timeout: 4000 });
+  } else {
+    setTimeout(run, 1600);
+  }
+}
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL || '/'}sw.js`, { scope: import.meta.env.BASE_URL || '/', updateViaCache: 'none' })
+      .then(() => scheduleThumbWarmup())
+      .catch(() => {});
+  });
+  window.addEventListener('offline', () => {
+    thumbWarmStarted = false;
+    showToast('离线模式 · 记录与缩略图可用');
+  });
+  window.addEventListener('online', () => {
+    showToast('已恢复联网');
+    scheduleThumbWarmup();
+  });
 }
 if (settingsBtn) settingsBtn.addEventListener('click', openSettings);
 if (sceneCurrent) sceneCurrent.addEventListener('click', (event) => { event.stopPropagation(); toggleSceneMenu(); });
@@ -6372,6 +6682,7 @@ if (entryDeleteBtn) entryDeleteBtn.addEventListener('click', () => {
   renderArchive();
   renderCardCollection();
   updateProductUI();
+  invalidateReport();
   logUsage('entry_deleted', entry.id);
   showToast('已删除这条记录');
 });
@@ -6410,7 +6721,7 @@ if (reportPeriods.length) {
   reportPeriods.forEach((button) => button.addEventListener('click', () => {
     reportPeriod = button.dataset.period;
     reportNarrative = null;
-    renderReport();
+    renderReport({ animate: true });
   }));
 }
 if (reportPrev) reportPrev.addEventListener('click', () => shiftReport(reportPeriod, -1));
@@ -6457,7 +6768,7 @@ let addDrag = null;
 let addSlotRings = [];
 
 function closeAddTray() {
-  if (addTray) addTray.hidden = true;
+  if (addTray) hideTrayElement(addTray);
 }
 
 function createPropGroup(type) {
@@ -6625,11 +6936,12 @@ function endAddDrag(event) {
 if (addBtn && addTray) {
   addBtn.addEventListener("click", () => {
     if (activeSceneId !== 'cloud') {
-      addTray.hidden = true;
+      hideTrayElement(addTray);
       toggleSceneModuleTray();
       return;
     }
-    addTray.hidden = !addTray.hidden;
+    if (addTray.classList.contains('is-open')) hideTrayElement(addTray);
+    else showTrayElement(addTray);
   });
   addTray.querySelectorAll("button").forEach((btn) => {
     btn.addEventListener("pointerdown", (event) => {
@@ -6686,7 +6998,7 @@ function showToast(text) {
   toast.textContent = text;
   toast.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("show"), 1300);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 1200);
 }
 
 function resetView() {
@@ -6931,6 +7243,13 @@ renderer.domElement.addEventListener("pointerenter", () => {
 
 // ---------- Ambient motion & events ----------
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const lowPowerAmbient = !reducedMotion && (
+  window.matchMedia('(max-width: 640px)').matches ||
+  (Number(navigator.deviceMemory) > 0 && Number(navigator.deviceMemory) <= 4) ||
+  (Number(navigator.hardwareConcurrency) > 0 && Number(navigator.hardwareConcurrency) <= 4) ||
+  Boolean(navigator.connection?.saveData)
+);
+let ambientFrame = 0;
 function mulberry32(seed) {
   let a = seed;
   return function () {
@@ -7533,65 +7852,79 @@ function updateRock(dt) {
   }
 }
 
-// ---------- Intro: click to enter, then a longer wake-up ----------
+// ---------- Intro: frozen gate, then a horizontal box opening ----------
 const introVeil = document.querySelector('#intro-veil');
 const introStart = document.querySelector('#intro-start');
-const introEnabled = !reducedMotion && !PARAMS.has('nointro');
+const INTRO_SEEN_KEY = 'weather-station.intro.seen.v2';
+let introSeen = false;
+try { introSeen = sessionStorage.getItem(INTRO_SEEN_KEY) === '1'; } catch (error) {}
+const introEnabled = !reducedMotion && !PARAMS.has('nointro') && (!introSeen || PARAMS.has('intro'));
 let introActive = false;
 let introStarted = false;
-let introHideTimer = null;
+
+function finishIntro() {
+  introActive = false;
+  if (introVeil) {
+    introVeil.classList.remove('is-opening');
+    introVeil.hidden = true;
+  }
+  document.body.classList.remove('intro');
+}
 
 function beginIntro() {
   if (introStarted) return;
   introStarted = true;
   introActive = true;
+  try { sessionStorage.setItem(INTRO_SEEN_KEY, '1'); } catch (error) {}
   if (introStart) {
     introStart.disabled = true;
     introStart.innerHTML = '正在进入<span>…</span>';
   }
-  document.body.classList.add('intro');
+  if (introVeil) introVeil.classList.add('is-opening');
+
   const introGroup = activeSceneGroup;
   const introScale = activeSceneId === 'canopy' ? 0.84 : 1;
-  introGroup.position.y = -0.25;
-  introGroup.scale.setScalar(introScale * 0.96);
-  camera.zoom = 1.16;
-  camera.updateProjectionMatrix();
-  tween(2200, (e) => {
-    introGroup.position.y = -0.25 + 0.35 * e;
-    introGroup.scale.setScalar(introScale * (0.96 + 0.04 * e));
-  }, () => {
-    introGroup.position.y = 0.1;
-    introGroup.scale.setScalar(introScale);
-  }, easeOutCubic);
+  const baseY = 0.1;
+  introGroup.position.y = baseY - 0.28;
+  introGroup.scale.setScalar(introScale);
+
   const introEndZoom = sceneZoomForViewport();
-  tween(2600, (e) => {
-    camera.zoom = 1.16 - (1.16 - introEndZoom) * e;
+  camera.zoom = 1.06;
+  camera.updateProjectionMatrix();
+
+  // The station rises out of the opened box. Move the scene group, not the canvas,
+  // so the WebGL image stays crisp.
+  tween(1050, (e) => {
+    introGroup.position.y = baseY - 0.28 + 0.28 * e;
+  }, () => {
+    introGroup.position.y = baseY;
+  }, easeOutCubic);
+
+  tween(1000, (e) => {
+    camera.zoom = 1.06 - (1.06 - introEndZoom) * e;
     camera.updateProjectionMatrix();
   }, () => {
     camera.zoom = introEndZoom;
+    zoomTarget = introEndZoom;
+    zoomCurrent = introEndZoom;
     camera.updateProjectionMatrix();
-    introActive = false;
-    if (introVeil) {
-      introVeil.classList.add('is-leaving');
-      introHideTimer = setTimeout(() => { introVeil.hidden = true; }, 850);
-    }
   }, easeOutCubic);
-  // veil starts lifting after the user has committed to entering
-  setTimeout(() => {
-    if (!introActive) return;
-    if (introVeil) introVeil.classList.add('is-leaving');
-    setTimeout(() => document.body.classList.remove('intro'), 950);
-  }, 850);
+
+  // HUD starts after the box mouth is open, while the station continues to rise.
+  setTimeout(() => document.body.classList.remove('intro'), 550);
+  setTimeout(finishIntro, 1800);
 }
+
 if (introEnabled) {
   if (introStart) introStart.addEventListener('click', beginIntro);
   if (introVeil) {
     introVeil.addEventListener('click', (event) => {
-      if (event.target === introVeil) beginIntro();
+      if (event.target.closest('.intro-inner')) return;
+      beginIntro();
     });
   }
 } else {
-  // screenshots / reduced motion: skip the start gate entirely
+  // Refresh / screenshots / reduced motion: skip the full entrance.
   document.body.classList.remove('intro');
   if (introVeil) introVeil.hidden = true;
   if (introStart) introStart.disabled = true;
@@ -7614,7 +7947,7 @@ function animate(now) {
     }
   }
   if (weatherBlend) {
-    weatherBlend.t = Math.min(1, weatherBlend.t + dt / 1.2);
+    weatherBlend.t = Math.min(1, (now - weatherBlend.startedAt) / weatherBlend.duration);
     const e = weatherBlend.t * weatherBlend.t * (3 - 2 * weatherBlend.t);
     applyWeatherBlend(weatherBlend.from, weatherBlend.to, e);
     if (weatherBlend.t >= 1) {
@@ -7634,50 +7967,63 @@ function animate(now) {
     camera.zoom = zoomCurrent;
     camera.updateProjectionMatrix();
   }
-  updateWeatherSurface(dt);
-  updateFogLayers(dt);
-  updateCloudAndWind(dt);
-  updateSceneModules(dt, t);
-  if (canopyScene.group.visible) canopyScene.update(dt, state.weather, weatherValues[state.weather]);
-  if (duneScene.group.visible) duneScene.update(dt, state.weather, weatherValues[state.weather]);
-  if (tundraScene.group.visible) tundraScene.update(dt, state.weather, weatherValues[state.weather]);
-  if (cliffScene.group.visible) cliffScene.update(dt, state.weather, weatherValues[state.weather]);
+  const ambient = !reducedMotion;
+  updateWeatherSurface(dt, ambient);
+  ambientFrame += 1;
+  updateFogLayers(dt, ambient);
+  updateCloudAndWind(dt, ambient);
+  if (ambient) updateSceneModules(dt, t);
+  if (ambient) {
+    if (canopyScene.group.visible) canopyScene.update(dt, state.weather, weatherValues[state.weather]);
+    if (duneScene.group.visible) duneScene.update(dt, state.weather, weatherValues[state.weather]);
+    if (tundraScene.group.visible) tundraScene.update(dt, state.weather, weatherValues[state.weather]);
+    if (cliffScene.group.visible) cliffScene.update(dt, state.weather, weatherValues[state.weather]);
+  }
   updateRain(dt);
   updateSnow(dt);
   updateStorm(dt);
-  cloudVane.rotation.y += dt * (0.18 + (currentWeatherValue('wind', 0.2) * 0.8));
-  goldDuck.rotation.y = -0.5 + Math.sin(t * 0.6) * 0.06;
-  duckHead.rotation.x = Math.sin(t * 0.9) * 0.04;
-  flockTimer += dt;
-  if (flockTimer > 24) { flockTimer = 0; flockPulse = 1; }
-  flockPulse = Math.max(0, flockPulse - dt * 0.32);
-  birdAccumulator = Math.min(birdAccumulator + dt, 0.05);
-  let birdSteps = 0;
-  while (birdAccumulator >= 1 / 60 && birdSteps < 3) {
-    updateBirds(1 / 60, t);
-    birdAccumulator -= 1 / 60;
-    birdSteps++;
+
+  if (ambient) {
+    cloudVane.rotation.y += dt * (0.18 + (currentWeatherValue('wind', 0.2) * 0.8));
+    goldDuck.rotation.y = -0.5 + Math.sin(t * 0.6) * 0.06;
+    duckHead.rotation.x = Math.sin(t * 0.9) * 0.04;
+    flockTimer += dt;
+    if (flockTimer > 24) { flockTimer = 0; flockPulse = 1; }
+    flockPulse = Math.max(0, flockPulse - dt * 0.32);
+    birdAccumulator = Math.min(birdAccumulator + dt, 0.05);
+    let birdSteps = 0;
+    // Low-power devices keep the flock but update it at half rate.
+    if (!lowPowerAmbient || ambientFrame % 2 === 0) {
+      while (birdAccumulator >= 1 / 60 && birdSteps < 3) {
+        updateBirds(1 / 60, t);
+        birdAccumulator -= 1 / 60;
+        birdSteps++;
+      }
+    }
+    updateWalker(dt, t);
+    updatePortal(dt);
+    updateRipples(dt);
+    updateCape(dt, walkerState === 'walk' ? 1 : 0, walkerState === 'enter' ? 1 : 0);
+    water.position.y = 0.42 + Math.sin(t * 1.7) * 0.003;
+    rocks.forEach((r, i) => {
+      r.position.y = r.userData.baseY + Math.sin(t * 0.9 + i * 1.7) * 0.035;
+      r.rotation.y += 0.0012;
+    });
   }
-  updateWalker(dt, t);
-  updatePortal(dt);
-  updateRipples(dt);
+
   updateCursor();
   hoverAccumulator += dt;
   if (hoverAccumulator > 0.06) {
     hoverAccumulator = 0;
     updateHover();
   }
-  updateCape(dt, walkerState === 'walk' ? 1 : 0, walkerState === 'enter' ? 1 : 0);
   updateRock(dt);
   scheduleAmbientEvent(dt);
   const lanternBase = VARIANTS[state.weather].rain ? 0.85 : 0.45;
   lanternBoost += (1 - lanternBoost) * Math.min(1, dt * 2.2);
-  lanternLight.intensity = lanternBase * (0.92 + Math.sin(t * 3.1) * 0.05) * lanternBoost;
-  water.position.y = 0.42 + Math.sin(t * 1.7) * 0.003;
-  rocks.forEach((r, i) => {
-    r.position.y = r.userData.baseY + Math.sin(t * 0.9 + i * 1.7) * 0.035;
-    r.rotation.y += 0.0012;
-  });
+  lanternLight.intensity = ambient
+    ? lanternBase * (0.92 + Math.sin(t * 3.1) * 0.05) * lanternBoost
+    : lanternBase * lanternBoost;
   tickTime();
   applyTimeScene(timeLightBase());
   renderer.render(scene, camera);
