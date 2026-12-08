@@ -5121,6 +5121,35 @@ function reportLineSvg(range, entries, period) {
   const labels = buckets.map((bucket, index) => `<text x="${x(index).toFixed(1)}" y="${height - 10}" text-anchor="middle" class="report-line-label">${escapeHtml(bucket.label)}</text>`).join('');
   return `<svg class="report-line-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="情绪强度趋势">${grid}<polyline class="report-line-path" points="${points}" fill="none" stroke="#3d7c77" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>${dots}${labels}</svg>`;
 }
+function commitDemoData() {
+  if (!window.confirm('把 32 条演示记录写入本机真实数据？\n现有记录会保留，之后可以在日记里删除。')) return;
+  const demoEntries = buildDemoEntries();
+  let existing = [];
+  try { existing = JSON.parse(localStorage.getItem(MOOD_KEY) || '[]'); } catch (e) {}
+  const byId = new Map();
+  for (const entry of [...existing, ...demoEntries]) {
+    if (entry && entry.id) byId.set(entry.id, entry);
+  }
+  const merged = [...byId.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const cards = {};
+  for (const entry of merged) {
+    const card = cardFor(entry);
+    if (!card) continue;
+    const current = cards[card.id] || { cardId: card.id, firstEntryId: entry.id, firstAt: entry.createdAt, lastAt: entry.createdAt, count: 0, favorite: false };
+    current.count += 1;
+    current.firstAt = Math.min(current.firstAt || entry.createdAt, entry.createdAt || 0);
+    current.lastAt = Math.max(current.lastAt || 0, entry.createdAt || 0);
+    cards[card.id] = current;
+  }
+  localStorage.setItem(MOOD_KEY, JSON.stringify(merged));
+  localStorage.setItem(CARD_KEY, JSON.stringify(cards));
+  const demoMonth = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
+  localStorage.setItem('weather-station.open-report.v1', JSON.stringify({ period: 'month', anchor: demoMonth.getTime() }));
+  persistSnapshot().then(() => {
+    showToast('32 条演示记录已写入本机，正在重新加载…');
+    setTimeout(() => location.replace(location.pathname), 500);
+  }).catch(() => location.replace(location.pathname));
+}
 function renderReport() {
   if (!reportContent) return;
   const range = reportRange(reportPeriod, reportAnchor);
@@ -5143,7 +5172,7 @@ function renderReport() {
   const weatherRows = stats.weather.slice(0, 5);
   const emotionChips = stats.emotion.slice(0, 3).map(([key, count]) => `<span class="report-emotion-chip">${escapeHtml(key)} <b>${count}</b></span>`).join('');
   reportContent.innerHTML = `
-    ${IS_DEMO ? '<div class="report-demo-badge">演示数据 · 不会写入本地记录</div>' : ''}
+    ${IS_DEMO ? '<div class="report-demo-badge">演示数据 · 不会写入本地记录<button id="commit-demo" type="button">写入真实数据</button></div>' : ''}
     <section class="report-hero report-compact-hero">
       <div class="report-cover-kicker">WEATHER REPORT · ${reportPeriod.toUpperCase()}</div>
       <div class="report-hero-line"><h2>${escapeHtml(reportLabel(reportPeriod, range))}</h2><span class="report-hero-note">${stats.entries < (reportPeriod === 'week' ? 3 : 5) ? `再记录 ${(reportPeriod === 'week' ? 3 : 5) - stats.entries} 条，会更完整` : '这段天气已经成形'}</span></div>
@@ -5175,6 +5204,8 @@ function renderReport() {
   `;
   const summaryToggle = reportContent.querySelector('#report-summary-toggle');
   if (summaryToggle) summaryToggle.addEventListener('click', () => { reportSummaryExpanded = !reportSummaryExpanded; renderReport(); });
+  const commitDemo = reportContent.querySelector('#commit-demo');
+  if (commitDemo) commitDemo.addEventListener('click', commitDemoData);
 }
 async function generateReport() {
   if (!reportStatsCache) return;
@@ -6196,6 +6227,16 @@ if (!IS_DEMO) restoreSceneModules();
 if (IS_DEMO) setTimeout(() => { openArchive(); switchLibraryTab('reports'); }, 500);
 logUsage('app_open');
 updateProductUI();
+const pendingReport = localStorage.getItem('weather-station.open-report.v1');
+if (pendingReport) {
+  try {
+    const info = JSON.parse(pendingReport);
+    if (info.period) reportPeriod = info.period;
+    if (Number.isFinite(info.anchor)) reportAnchor = new Date(info.anchor);
+    localStorage.removeItem('weather-station.open-report.v1');
+    setTimeout(() => { openArchive(); switchLibraryTab('reports'); }, 450);
+  } catch (e) { localStorage.removeItem('weather-station.open-report.v1'); }
+}
 if (recordBtn) {
   recordBtn.addEventListener('click', () => {
     if (viewingMoodId) returnToToday();
