@@ -5569,7 +5569,7 @@ function cardParamLine(entry) {
   return parts.join(' · ');
 }
 function drawCardFront(entry, cardArt = null) {
-  const W = 1080, H = 1620, ART_H = 1440;
+  const W = 1080, H = 1560, ART_H = 1440;
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
@@ -5592,12 +5592,14 @@ function drawCardFront(entry, cardArt = null) {
 
   const quote = entry.signatureQuote || quoteForEntry(entry).text;
   ctx.fillStyle = '#2d3733';
-  ctx.font = '400 31px "LXGW WenKai TC", "Kaiti SC", "STKaiti", serif';
-  drawWrappedText(ctx, quote, 64, ART_H + 52, W - 128, 39, 2);
+  ctx.font = '400 26px "LXGW WenKai TC", "Kaiti SC", "STKaiti", serif';
+  ctx.textAlign = 'center';
+  drawWrappedText(ctx, quote, W / 2, ART_H + 34, W - 128, 32, 2);
 
   ctx.fillStyle = 'rgba(45,55,51,.60)';
-  ctx.font = '400 13px "PingFang SC", "Noto Sans SC", sans-serif';
-  ctx.fillText(cardParamLine(entry), 64, H - 22, W - 128);
+  ctx.font = '400 10.5px "PingFang SC", "Noto Sans SC", sans-serif';
+  ctx.fillText(cardParamLine(entry), W / 2, H - 13, W - 128);
+  ctx.textAlign = 'left';
   return canvas;
 }
 function drawCardBack(entry) {
