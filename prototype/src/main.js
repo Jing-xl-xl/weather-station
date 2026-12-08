@@ -4533,7 +4533,12 @@ function saveMood() {
   updateProductUI();
   showSignedCard(entry);
   if (unlocked.isNew) {
-    showToast(`新卡收录 · ${unlocked.card.title} · ${Object.keys(cardUnlocks).length}/${CARD_TOTAL}`);
+    const total = Object.keys(cardUnlocks).length;
+    const sceneId = unlocked.card.sceneId;
+    const sceneCount = CARD_CATALOG.filter((card) => card.sceneId === sceneId && cardUnlocks[card.id]).length;
+    showToast(`新卡收录 · ${unlocked.card.title} · ${total}/${CARD_TOTAL}`);
+    if (sceneCount === 32) setTimeout(() => showToast(`${CARD_SCENES.find((scene) => scene.id === sceneId)?.label || '这个场景'}已集齐 · 32/32`), 900);
+    if (total === CARD_TOTAL) setTimeout(() => showToast('卡册已集齐 · 160/160'), 1200);
   } else if (unlocked.card) {
     showToast(`再次遇见 · ${unlocked.card.title}`);
   } else {
