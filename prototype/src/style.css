@@ -2051,3 +2051,4 @@ body.modal-open .mobile-weather-toggle { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .report-chart-card, .report-summary-card, .report-radar-shape, .report-donut-segment, .report-line-path, .report-line-svg circle { animation-duration: .01ms !important; animation-delay: 0ms !important; }
 }
+.report-demo-badge { display: inline-block; margin: 0 0 10px; padding: 5px 8px; border-radius: 99px; background: rgba(214,165,82,.14); border: 1px solid rgba(214,165,82,.35); color: #98652f; font-size: 8px; letter-spacing: .06em; }

@@ -7,6 +7,7 @@ import { interpretMood, weatherForMood, EMOTION_LIST, getAIConfig, saveAIConfig,
 import { CARD_CATALOG, CARD_MAP, CARD_SCENES, CARD_WEATHERS, CARD_PHASES, CARD_TOTAL, cardIdFor, cardFor } from './cards.js';
 import { persistSnapshot, hydratePrimaryData, requestPersistentStorage, currentSnapshot, KEYS as STORAGE_KEYS } from './storage.js';
 
+const IS_DEMO = new URLSearchParams(location.search).has('demo');
 const app = document.querySelector('#app');
 // ---------- Variants ----------
 const VARIANTS = {
@@ -1095,6 +1096,7 @@ function loadSceneModuleState() {
   } catch (e) { return {}; }
 }
 function saveSceneModuleState() {
+  if (IS_DEMO) return;
   const stateMap = {};
   for (const { sceneId, option, slot } of sceneModuleInstances.values()) {
     if (!stateMap[sceneId]) stateMap[sceneId] = [];
@@ -3746,6 +3748,7 @@ function loadMoods() {
   }
 }
 function saveMoods() {
+  if (IS_DEMO) return;
   try {
     localStorage.setItem(MOOD_KEY, JSON.stringify(moodEntries.slice(0, 2000)));
     persistSnapshot().catch(() => {});
@@ -3760,6 +3763,7 @@ function loadCardUnlocks() {
   }
 }
 function saveCardUnlocks() {
+  if (IS_DEMO) return;
   try {
     localStorage.setItem(CARD_KEY, JSON.stringify(cardUnlocks));
     persistSnapshot().catch(() => {});
@@ -3775,6 +3779,7 @@ function loadUsage() {
   }
 }
 function saveUsage() {
+  if (IS_DEMO) return;
   try {
     localStorage.setItem(USAGE_KEY, JSON.stringify(usageEvents.slice(0, 500)));
     persistSnapshot().catch(() => {});
@@ -5138,6 +5143,7 @@ function renderReport() {
   const weatherRows = stats.weather.slice(0, 5);
   const emotionChips = stats.emotion.slice(0, 3).map(([key, count]) => `<span class="report-emotion-chip">${escapeHtml(key)} <b>${count}</b></span>`).join('');
   reportContent.innerHTML = `
+    ${IS_DEMO ? '<div class="report-demo-badge">演示数据 · 不会写入本地记录</div>' : ''}
     <section class="report-hero report-compact-hero">
       <div class="report-cover-kicker">WEATHER REPORT · ${reportPeriod.toUpperCase()}</div>
       <div class="report-hero-line"><h2>${escapeHtml(reportLabel(reportPeriod, range))}</h2><span class="report-hero-note">${stats.entries < (reportPeriod === 'week' ? 3 : 5) ? `再记录 ${(reportPeriod === 'week' ? 3 : 5) - stats.entries} 条，会更完整` : '这段天气已经成形'}</span></div>
@@ -5182,59 +5188,139 @@ async function generateReport() {
   logUsage('report_opened');
   if (data.source === 'local-fallback') showToast('AI 不可用，已使用模板总结');
 }
+function drawReportRadarCanvas(ctx, entries, cx, cy, radius) {
+  const metrics = reportRadarMetrics(entries);
+  if (!metrics.length) return;
+  const point = (index, scale = 1) => {
+    const angle = -Math.PI / 2 + (index * Math.PI * 2) / 6;
+    return [cx + Math.cos(angle) * radius * scale, cy + Math.sin(angle) * radius * scale];
+  };
+  for (const scale of [0.25, 0.5, 0.75, 1]) {
+    ctx.beginPath();
+    metrics.forEach((_, index) => { const [x, y] = point(index, scale); index ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(60,47,42,.14)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  metrics.forEach((_, index) => {
+    const [x, y] = point(index, 1);
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.strokeStyle = 'rgba(60,47,42,.10)'; ctx.stroke();
+  });
+  ctx.beginPath();
+  metrics.forEach((metric, index) => { const [x, y] = point(index, metric.value / 100); index ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(61,124,119,.24)';
+  ctx.strokeStyle = '#c58f39';
+  ctx.lineWidth = 2;
+  ctx.fill(); ctx.stroke();
+  metrics.forEach((metric, index) => {
+    const [x, y] = point(index, metric.value / 100);
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fillStyle = '#c58f39'; ctx.fill();
+    const [lx, ly] = point(index, 1.16);
+    ctx.fillStyle = '#3c2f2a';
+    ctx.font = '20px "PingFang SC", "Noto Sans SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(metric.label, lx, ly);
+    ctx.fillStyle = '#b07b38';
+    ctx.font = '15px "PingFang SC", "Noto Sans SC", sans-serif';
+    ctx.fillText(String(metric.value), lx, ly + 20);
+  });
+  ctx.textAlign = 'left';
+}
+function drawReportDonutCanvas(ctx, rows, total, cx, cy, radius) {
+  const palette = ['#d6a552', '#9cb8ad', '#7f9f9b', '#b78a69', '#8a9a8e'];
+  const sum = rows.reduce((acc, row) => acc + row[1], 0) || 1;
+  let start = -Math.PI / 2;
+  rows.slice(0, 5).forEach(([key, count], index) => {
+    const angle = (count / sum) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, start, start + angle);
+    ctx.strokeStyle = palette[index % palette.length];
+    ctx.lineWidth = 23;
+    ctx.stroke();
+    start += angle;
+  });
+  ctx.fillStyle = '#3c2f2a';
+  ctx.font = '42px "Songti SC", serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(String(total), cx, cy + 8);
+  ctx.fillStyle = 'rgba(60,47,42,.52)';
+  ctx.font = '14px "PingFang SC", sans-serif';
+  ctx.fillText('条记录', cx, cy + 30);
+  ctx.textAlign = 'left';
+}
+function drawReportLineCanvas(ctx, range, entries, x, y, width, height) {
+  const buckets = reportTrendBuckets(range, entries, reportPeriod);
+  const left = x, top = y, innerW = width, innerH = height;
+  const xAt = (index) => left + (buckets.length === 1 ? innerW / 2 : (index / (buckets.length - 1)) * innerW);
+  const yAt = (value) => top + (1 - (value - 1) / 4) * innerH;
+  ctx.font = '13px "PingFang SC", sans-serif';
+  for (let value = 1; value <= 5; value++) {
+    const yy = yAt(value);
+    ctx.beginPath(); ctx.moveTo(left, yy); ctx.lineTo(left + innerW, yy); ctx.strokeStyle = 'rgba(60,47,42,.10)'; ctx.stroke();
+    ctx.fillStyle = 'rgba(60,47,42,.42)';
+    ctx.fillText(String(value), left - 20, yy + 4);
+  }
+  const points = buckets.map((bucket, index) => bucket.value === null ? null : [xAt(index), yAt(bucket.value)]).filter(Boolean);
+  if (points.length) {
+    ctx.beginPath();
+    points.forEach(([px, py], index) => index ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
+    ctx.strokeStyle = '#3d7c77'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.stroke();
+  }
+  buckets.forEach((bucket, index) => {
+    const bx = xAt(index);
+    if (bucket.value !== null) {
+      ctx.beginPath(); ctx.arc(bx, yAt(bucket.value), 4.5, 0, Math.PI * 2); ctx.fillStyle = '#c58f39'; ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(60,47,42,.45)'; ctx.font = '12px "PingFang SC", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(bucket.label, bx, top + innerH + 25);
+  });
+  ctx.textAlign = 'left';
+}
 function exportReportCard() {
   if (!reportStatsCache?.entries.length) { showToast('先记录一条，再导出报告'); return; }
-  const { range, stats } = reportStatsCache;
+  const { range, stats, entries } = reportStatsCache;
   const canvas = document.createElement('canvas');
-  canvas.width = 1080;
-  canvas.height = 1440;
+  canvas.width = 1080; canvas.height = 1440;
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 1080, 1440);
-  grad.addColorStop(0, '#2f6d68');
-  grad.addColorStop(0.55, '#6e9b8f');
-  grad.addColorStop(1, '#e4d3b8');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 1080, 1440);
-  ctx.fillStyle = 'rgba(248,242,227,.94)';
-  ctx.fillRect(70, 90, 940, 1260);
-  ctx.fillStyle = '#34544d';
-  ctx.font = '24px ui-sans-serif, -apple-system, sans-serif';
-  ctx.fillText('天气台 / WEATHER STATION', 108, 148);
-  ctx.fillStyle = '#3c2f2a';
-  ctx.font = '58px "Songti SC", serif';
-  ctx.fillText(reportLabel(reportPeriod, range), 108, 240);
-  ctx.font = '26px ui-sans-serif, -apple-system, sans-serif';
-  ctx.fillStyle = 'rgba(60,47,42,.65)';
-  ctx.fillText(`${stats.entries} 条记录 · ${stats.days} 天 · 卡册 ${stats.collected}/${stats.totalCards}`, 108, 290);
-  let y = 380;
-  const rows = [
-    ['最常天气', VARIANTS[stats.weather[0]?.[0]]?.label || '—'],
-    ['最常情绪', stats.emotion[0]?.[0] || '—'],
-    ['最常场景', SCENES[stats.scene[0]?.[0]]?.label || '—'],
-    ['最常时间', TIME_PHASES[stats.phase[0]?.[0]]?.label || '—'],
-    ['新收集', `${stats.newCards} 张`],
-  ];
-  ctx.font = '28px ui-sans-serif, -apple-system, sans-serif';
-  for (const [label, value] of rows) {
-    ctx.fillStyle = 'rgba(60,47,42,.45)';
-    ctx.fillText(label, 108, y);
-    ctx.fillStyle = '#3c2f2a';
-    ctx.fillText(value, 360, y);
-    y += 76;
-  }
-  ctx.fillStyle = 'rgba(60,47,42,.12)';
-  ctx.fillRect(108, y + 20, 864, 1);
-  y += 80;
-  ctx.fillStyle = '#3c5e57';
-  ctx.font = '30px "Songti SC", serif';
-  const narrative = reportNarrative?.key === range.key ? reportNarrative.data.summary : `这段时间留下了 ${stats.entries} 条记录，覆盖 ${stats.days} 天。`;
-  const chars = [...narrative].slice(0, 130).join('');
-  const lines = chars.match(/.{1,24}/g) || [];
-  lines.slice(0, 5).forEach((line) => { ctx.fillText(line, 108, y); y += 48; });
-  ctx.fillStyle = 'rgba(60,47,42,.45)';
-  ctx.font = '22px ui-sans-serif, -apple-system, sans-serif';
-  ctx.fillText('A WEATHER FOR A FEELING', 108, 1280);
-  const blob = canvas.toBlob((result) => {
+  ctx.fillStyle = '#f7efe1'; ctx.fillRect(0, 0, 1080, 1440);
+  ctx.strokeStyle = 'rgba(177,132,72,.34)'; ctx.lineWidth = 2; ctx.strokeRect(30, 30, 1020, 1380);
+  ctx.fillStyle = 'rgba(61,124,119,.72)'; ctx.font = '600 16px "PingFang SC", sans-serif'; ctx.fillText('WEATHER STATION / REPORT', 72, 86);
+  ctx.fillStyle = '#3c2f2a'; ctx.font = '46px "Songti SC", serif'; ctx.fillText(reportLabel(reportPeriod, range), 72, 142);
+  ctx.fillStyle = 'rgba(60,47,42,.58)'; ctx.font = '20px "PingFang SC", sans-serif';
+  ctx.fillText(`${stats.entries} 条记录 · ${stats.days} 天 · 平均强度 ${stats.avgIntensity ? stats.avgIntensity.toFixed(1) : '—'} · +${stats.newCards} 张新卡`, 72, 178);
+  ctx.strokeStyle = 'rgba(60,47,42,.12)'; ctx.beginPath(); ctx.moveTo(72, 204); ctx.lineTo(1008, 204); ctx.stroke();
+
+  ctx.fillStyle = '#3c2f2a'; ctx.font = '600 20px "PingFang SC", sans-serif'; ctx.fillText('情绪六维', 72, 254);
+  ctx.fillStyle = 'rgba(60,47,42,.44)'; ctx.font = '12px "PingFang SC", sans-serif'; ctx.fillText('EMOTIONAL WEATHER', 72, 276);
+  drawReportRadarCanvas(ctx, entries, 290, 470, 150);
+
+  ctx.fillStyle = '#3c2f2a'; ctx.font = '600 20px "PingFang SC", sans-serif'; ctx.fillText('天气分布', 680, 254);
+  ctx.fillStyle = 'rgba(60,47,42,.44)'; ctx.font = '12px "PingFang SC", sans-serif'; ctx.fillText('WEATHER MIX', 680, 276);
+  drawReportDonutCanvas(ctx, stats.weather, stats.entries, 780, 440, 84);
+  ctx.font = '15px "PingFang SC", sans-serif';
+  stats.weather.slice(0, 5).forEach(([key, count], index) => {
+    const yy = 570 + index * 26;
+    ctx.fillStyle = ['#d6a552', '#9cb8ad', '#7f9f9b', '#b78a69', '#8a9a8e'][index % 5];
+    ctx.beginPath(); ctx.arc(696, yy - 5, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(60,47,42,.68)'; ctx.fillText(`${VARIANTS[key]?.label || key}  ${count}`, 712, yy);
+  });
+
+  ctx.fillStyle = '#3c2f2a'; ctx.font = '600 20px "PingFang SC", sans-serif'; ctx.fillText(reportPeriod === 'week' ? '7 日情绪' : reportPeriod === 'month' ? '周度情绪' : '月度情绪', 72, 716);
+  ctx.fillStyle = 'rgba(60,47,42,.44)'; ctx.font = '12px "PingFang SC", sans-serif'; ctx.fillText('INTENSITY 1–5', 72, 738);
+  drawReportLineCanvas(ctx, range, entries, 110, 790, 850, 150);
+
+  ctx.fillStyle = '#3c2f2a'; ctx.font = '600 20px "PingFang SC", sans-serif'; ctx.fillText('天气台总结', 72, 1058);
+  const narrative = reportNarrative?.key === range.key ? reportNarrative.data : null;
+  const summary = narrative?.summary || `${stats.entries} 条记录，覆盖 ${stats.days} 天。最常出现 ${VARIANTS[stats.weather[0]?.[0]]?.label || '—'}，情绪词最常出现 ${stats.emotion[0]?.[0] || '—'}。`;
+  ctx.fillStyle = 'rgba(61,94,87,.82)'; ctx.font = '21px "Songti SC", serif';
+  drawWrappedText(ctx, summary, 72, 1100, 900, 34, 4);
+  ctx.fillStyle = 'rgba(60,47,42,.45)'; ctx.font = '13px "PingFang SC", sans-serif';
+  const scene = SCENES[stats.scene[0]?.[0]]?.label || '—';
+  const phase = TIME_PHASES[stats.phase[0]?.[0]]?.label || '—';
+  ctx.fillText(`最常去：${scene} · 最常记录：${phase} · A WEATHER FOR A FEELING`, 72, 1350);
+  canvas.toBlob((result) => {
     if (!result) return;
     const url = URL.createObjectURL(result);
     const a = document.createElement('a');
@@ -6024,15 +6110,63 @@ if (aiClearBtn) aiClearBtn.addEventListener('click', () => {
   updateAIPrivacyNote();
 });
 
+function buildDemoEntries() {
+  const weekStart = startOfWeek(new Date());
+  const samples = [
+    { day: 0, scene: 'cloud', weather: 'classic', phase: 'dawn', minutes: 460, emotion: '开心', intensity: 3, valence: 0.62, arousal: 0.45, context: ['工作'], note: '把积压的事情做完了。', tags: ['工作'], quote: '山气日夕佳，飞鸟相与还。' },
+    { day: 0, scene: 'cloud', weather: 'cloudy', phase: 'day', minutes: 760, emotion: '平静', intensity: 2, valence: 0.3, arousal: 0.2, context: ['独处'], note: '下午有一小段很安静。', tags: ['独处'], quote: '行到水穷处，坐看云起时。' },
+    { day: 1, scene: 'tundra', weather: 'snow', phase: 'day', minutes: 820, emotion: '累', intensity: 4, valence: -0.42, arousal: 0.2, context: ['工作', '睡眠'], note: '有点累，但还在往前走。', tags: ['休息'], quote: '回首向来萧瑟处，归去，也无风雨也无晴。' },
+    { day: 2, scene: 'canopy', weather: 'classic', phase: 'day', minutes: 690, emotion: '开心', intensity: 2, valence: 0.48, arousal: 0.35, context: ['关系'], note: '和朋友聊了很久。', tags: ['朋友'], quote: '山气日夕佳，飞鸟相与还。' },
+    { day: 3, scene: 'dune', weather: 'wind', phase: 'dusk', minutes: 1080, emotion: '焦虑', intensity: 3, valence: -0.35, arousal: 0.7, context: ['工作'], note: '有一件事悬着。', tags: ['工作'], quote: '飘风不终朝，骤雨不终日。' },
+    { day: 4, scene: 'cliff', weather: 'rain', phase: 'night', minutes: 1320, emotion: '难过', intensity: 4, valence: -0.65, arousal: 0.25, context: ['关系'], note: '今天有点低落。', tags: ['情绪'], quote: '回首向来萧瑟处，归去，也无风雨也无晴。' },
+    { day: 5, scene: 'tundra', weather: 'fog', phase: 'dawn', minutes: 420, emotion: '平静', intensity: 2, valence: 0.15, arousal: 0.15, context: ['独处'], note: '雾很大，走得很慢。', tags: ['散步'], quote: '深林人不知，明月来相照。' },
+    { day: 6, scene: 'cloud', weather: 'classic', phase: 'night', minutes: 1380, emotion: '开心', intensity: 4, valence: 0.72, arousal: 0.55, context: ['关系'], note: '晚上一起吃了饭。', tags: ['朋友'], quote: '山气日夕佳，飞鸟相与还。' },
+  ];
+  return samples.map((sample, index) => {
+    const date = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + sample.day);
+    const controls = { ...(weatherValues[sample.weather] || {}) };
+    return {
+      id: `demo-${index + 1}`,
+      date: dateKeyOf(date),
+      createdAt: new Date(date.getFullYear(), date.getMonth(), date.getDate(), Math.floor(sample.minutes / 60), sample.minutes % 60).getTime(),
+      updatedAt: Date.now(),
+      sceneId: sample.scene,
+      weather: sample.weather,
+      timeMinutes: sample.minutes,
+      timePhase: sample.phase,
+      timeMode: 'manual',
+      cardId: cardIdFor({ sceneId: sample.scene, weather: sample.weather, timePhase: sample.phase }),
+      controls,
+      text: sample.note,
+      note: sample.note,
+      selectedEmotion: sample.emotion,
+      tags: sample.tags,
+      signatureQuote: sample.quote,
+      ai: {
+        primary: sample.emotion,
+        secondary: [],
+        intensity: sample.intensity,
+        valence: sample.valence,
+        arousal: sample.arousal,
+        context: sample.context,
+        confidence: 0.82,
+        source: 'demo',
+        crisis: false,
+      },
+    };
+  });
+}
+
 // hydrate local logs after all systems are initialized
 updateAIPrivacyNote();
 requestPersistentStorage().catch(() => {});
 await hydratePrimaryData();
-moodEntries = loadMoods().filter((e) => e && e.weather && VARIANTS[e.weather]);
-cardUnlocks = loadCardUnlocks();
-usageEvents = loadUsage();
+moodEntries = IS_DEMO ? buildDemoEntries() : loadMoods().filter((e) => e && e.weather && VARIANTS[e.weather]);
+cardUnlocks = IS_DEMO ? {} : loadCardUnlocks();
+usageEvents = IS_DEMO ? [] : loadUsage();
 rebuildCardUnlocks();
-restoreSceneModules();
+if (!IS_DEMO) restoreSceneModules();
+if (IS_DEMO) setTimeout(() => { openArchive(); switchLibraryTab('reports'); }, 500);
 logUsage('app_open');
 updateProductUI();
 if (recordBtn) {
