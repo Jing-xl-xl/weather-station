@@ -4559,7 +4559,7 @@ function cardFaceElement(card, { compact = false, full = false, locked = false }
   art.className = 'card-art';
   art.alt = '';
   art.loading = 'lazy';
-  art.onload = () => face.prepend(art);
+  face.prepend(art);
   art.onerror = () => art.remove();
   art.src = full ? card.image : (card.thumb || card.image);
   }
