@@ -1981,3 +1981,14 @@ body.modal-open .mobile-weather-toggle { display: none !important; }
 .ai-match b { font-weight: 600; }
 .ai-match span { opacity: .55; margin-left: 5px; }
 @media (prefers-reduced-motion: reduce) { .card-tile { animation-duration: .01ms; } .card-favorite-mark.is-popping { animation-duration: .01ms; } }
+/* Scene menu always uses dark ink on its cream surface, regardless of weather. */
+.scene-menu,
+.scene-menu-head,
+.scene-option,
+.scene-option-name {
+  color: #3c2f2a;
+}
+.scene-option:disabled,
+.scene-option:disabled .scene-option-name {
+  color: rgba(60, 47, 42, .38);
+}
