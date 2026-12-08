@@ -5560,7 +5560,7 @@ function cardParamLine(entry) {
   const emotion = entry?.ai?.primary || entry?.selectedEmotion || '说不清';
   const intensity = entry?.ai?.intensity || Math.max(1, Math.min(5, Math.round(moodPrimaryValue(entry) / 20)));
   const controls = entry?.controls || weatherValues[entry?.weather] || {};
-  const order = WEATHER_CONTROLS[entry?.weather] || [];
+  const order = WEATHER_CONTROLS[entry?.weather] || WEATHER_CONTROLS.classic || [];
   const parts = [`情绪 ${emotion} ${intensity}/5`];
   for (const control of order) {
     const value = Number(controls[control.id]);
