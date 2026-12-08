@@ -6111,28 +6111,53 @@ if (aiClearBtn) aiClearBtn.addEventListener('click', () => {
 });
 
 function buildDemoEntries() {
-  const weekStart = startOfWeek(new Date());
+  const now = new Date();
+  const demoMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const samples = [
-    { day: 0, scene: 'cloud', weather: 'classic', phase: 'dawn', minutes: 460, emotion: '开心', intensity: 3, valence: 0.62, arousal: 0.45, context: ['工作'], note: '把积压的事情做完了。', tags: ['工作'], quote: '山气日夕佳，飞鸟相与还。' },
-    { day: 0, scene: 'cloud', weather: 'cloudy', phase: 'day', minutes: 760, emotion: '平静', intensity: 2, valence: 0.3, arousal: 0.2, context: ['独处'], note: '下午有一小段很安静。', tags: ['独处'], quote: '行到水穷处，坐看云起时。' },
-    { day: 1, scene: 'tundra', weather: 'snow', phase: 'day', minutes: 820, emotion: '累', intensity: 4, valence: -0.42, arousal: 0.2, context: ['工作', '睡眠'], note: '有点累，但还在往前走。', tags: ['休息'], quote: '回首向来萧瑟处，归去，也无风雨也无晴。' },
-    { day: 2, scene: 'canopy', weather: 'classic', phase: 'day', minutes: 690, emotion: '开心', intensity: 2, valence: 0.48, arousal: 0.35, context: ['关系'], note: '和朋友聊了很久。', tags: ['朋友'], quote: '山气日夕佳，飞鸟相与还。' },
-    { day: 3, scene: 'dune', weather: 'wind', phase: 'dusk', minutes: 1080, emotion: '焦虑', intensity: 3, valence: -0.35, arousal: 0.7, context: ['工作'], note: '有一件事悬着。', tags: ['工作'], quote: '飘风不终朝，骤雨不终日。' },
-    { day: 4, scene: 'cliff', weather: 'rain', phase: 'night', minutes: 1320, emotion: '难过', intensity: 4, valence: -0.65, arousal: 0.25, context: ['关系'], note: '今天有点低落。', tags: ['情绪'], quote: '回首向来萧瑟处，归去，也无风雨也无晴。' },
-    { day: 5, scene: 'tundra', weather: 'fog', phase: 'dawn', minutes: 420, emotion: '平静', intensity: 2, valence: 0.15, arousal: 0.15, context: ['独处'], note: '雾很大，走得很慢。', tags: ['散步'], quote: '深林人不知，明月来相照。' },
-    { day: 6, scene: 'cloud', weather: 'classic', phase: 'night', minutes: 1380, emotion: '开心', intensity: 4, valence: 0.72, arousal: 0.55, context: ['关系'], note: '晚上一起吃了饭。', tags: ['朋友'], quote: '山气日夕佳，飞鸟相与还。' },
+    { day: 1, hour: 9, minute: 20, scene: 'cloud', weather: 'classic', phase: 'dawn', emotion: '平静', intensity: 3, valence: 0.28, arousal: 0.3, context: ['独处'], note: '新的一月，先把桌面收拾干净了。', tags: ['日常'], quote: '行到水穷处，坐看云起时。' },
+    { day: 2, hour: 8, minute: 15, scene: 'cloud', weather: 'classic', phase: 'dawn', emotion: '开心', intensity: 3, valence: 0.6, arousal: 0.45, context: ['生活'], note: '早上去楼下买了热豆浆，突然觉得今天可以慢一点。', tags: ['早餐'], quote: '山气日夕佳，飞鸟相与还。' },
+    { day: 3, hour: 14, minute: 10, scene: 'tundra', weather: 'overcast', phase: 'day', emotion: '烦', intensity: 3, valence: -0.35, arousal: 0.6, context: ['工作'], note: '开会开到一半走神了，脑子里全是没回的消息。', tags: ['工作'], quote: '飘风不终朝，骤雨不终日。' },
+    { day: 4, hour: 19, minute: 40, scene: 'dune', weather: 'wind', phase: 'dusk', emotion: '平静', intensity: 2, valence: 0.2, arousal: 0.35, context: ['散步'], note: '晚上绕远路回家，风很凉，但人清醒了。', tags: ['散步'], quote: '行到水穷处，坐看云起时。' },
+    { day: 5, hour: 22, minute: 5, scene: 'tundra', weather: 'snow', phase: 'night', emotion: '累', intensity: 4, valence: -0.42, arousal: 0.2, context: ['工作', '睡眠'], note: '今天什么都没做成，承认这一点反而轻松。', tags: ['疲惫'], quote: '回首向来萧瑟处，归去，也无风雨也无晴。' },
+    { day: 6, hour: 21, minute: 30, scene: 'canopy', weather: 'cloudy', phase: 'night', emotion: '开心', intensity: 4, valence: 0.7, arousal: 0.55, context: ['关系'], note: '朋友突然发来一句“在吗”，聊到很晚。', tags: ['朋友'], quote: '山气日夕佳，飞鸟相与还。' },
+    { day: 7, hour: 18, minute: 20, scene: 'canopy', weather: 'classic', phase: 'dusk', emotion: '平静', intensity: 2, valence: 0.3, arousal: 0.2, context: ['独处'], note: '一个人吃了火锅，也没觉得尴尬。', tags: ['独处'], quote: '深林人不知，明月来相照。' },
+    { day: 8, hour: 11, minute: 10, scene: 'cliff', weather: 'rain', phase: 'day', emotion: '委屈', intensity: 3, valence: -0.52, arousal: 0.4, context: ['关系'], note: '被一句无心的话刺到，后来想想算了。', tags: ['关系'], quote: '一蓑烟雨任平生。' },
+    { day: 9, hour: 16, minute: 45, scene: 'cloud', weather: 'cloudy', phase: 'day', emotion: '开心', intensity: 4, valence: 0.5, arousal: 0.5, context: ['工作'], note: '把拖了很久的邮件发出去了，像放下了一块石头。', tags: ['工作'], quote: '山气日夕佳，飞鸟相与还。' },
+    { day: 10, hour: 15, minute: 0, scene: 'dune', weather: 'classic', phase: 'day', emotion: '平静', intensity: 2, valence: 0.32, arousal: 0.25, context: ['独处'], note: '下午的光落在墙上，发了十分钟呆。', tags: ['发呆'], quote: '行到水穷处，坐看云起时。' },
+    { day: 11, hour: 17, minute: 35, scene: 'tundra', weather: 'fog', phase: 'dusk', emotion: '烦', intensity: 4, valence: -0.4, arousal: 0.7, context: ['工作'], note: '有点烦，什么都不想解释。', tags: ['烦'], quote: '飘风不终朝，骤雨不终日。' },
+    { day: 12, hour: 7, minute: 55, scene: 'cliff', weather: 'storm', phase: 'dawn', emotion: '焦虑', intensity: 4, valence: -0.62, arousal: 0.85, context: ['工作'], note: '早上被闹钟吓醒，心跳快得离谱。', tags: ['焦虑'], quote: '飘风不终朝，骤雨不终日。' },
+    { day: 12, hour: 22, minute: 10, scene: 'cloud', weather: 'cloudy', phase: 'night', emotion: '平静', intensity: 3, valence: 0.3, arousal: 0.2, context: ['独处'], note: '晚上散步，看到月亮很圆，心情慢慢平了。', tags: ['散步'], quote: '深林人不知，明月来相照。' },
+    { day: 13, hour: 10, minute: 30, scene: 'canopy', weather: 'classic', phase: 'day', emotion: '雀跃', intensity: 4, valence: 0.8, arousal: 0.65, context: ['工作'], note: '今天效率很高，难得。', tags: ['顺利'], quote: '山气日夕佳，飞鸟相与还。' },
+    { day: 14, hour: 23, minute: 0, scene: 'cliff', weather: 'fog', phase: 'night', emotion: '孤独', intensity: 3, valence: -0.4, arousal: 0.2, context: ['关系'], note: '突然很想念一个很久没联系的人。', tags: ['想念'], quote: '深林人不知，明月来相照。' },
+    { day: 15, hour: 13, minute: 20, scene: 'cloud', weather: 'rain', phase: 'day', emotion: '平静', intensity: 2, valence: 0.15, arousal: 0.15, context: ['独处'], note: '雨下了一整天，适合待在屋里。', tags: ['雨天'], quote: '行到水穷处，坐看云起时。' },
+    { day: 16, hour: 16, minute: 5, scene: 'dune', weather: 'wind', phase: 'day', emotion: '开心', intensity: 4, valence: 0.58, arousal: 0.55, context: ['生活'], note: '做了一件一直不敢做的小事。', tags: ['突破'], quote: '山气日夕佳，飞鸟相与还。' },
+    { day: 17, hour: 21, minute: 40, scene: 'tundra', weather: 'overcast', phase: 'night', emotion: '累', intensity: 4, valence: -0.45, arousal: 0.2, context: ['工作'], note: '累到不想说话，但还是回了消息。', tags: ['工作'], quote: '回首向来萧瑟处，归去，也无风雨也无晴。' },
+    { day: 18, hour: 8, minute: 40, scene: 'cliff', weather: 'storm', phase: 'dawn', emotion: '愤怒', intensity: 3, valence: -0.65, arousal: 0.85, context: ['工作'], note: '早上觉得一切都很吵。', tags: ['烦躁'], quote: '飘风不终朝，骤雨不终日。' },
+    { day: 18, hour: 22, minute: 15, scene: 'canopy', weather: 'rain', phase: 'night', emotion: '难过', intensity: 3, valence: -0.55, arousal: 0.25, context: ['关系'], note: '晚上听歌，情绪突然软下来。', tags: ['音乐'], quote: '回首向来萧瑟处，归去，也无风雨也无晴。' },
+    { day: 19, hour: 12, minute: 10, scene: 'canopy', weather: 'classic', phase: 'day', emotion: '开心', intensity: 3, valence: 0.62, arousal: 0.45, context: ['工作'], note: '同事夸了我一句，偷偷开心了很久。', tags: ['工作'], quote: '山气日夕佳，飞鸟相与还。' },
+    { day: 20, hour: 15, minute: 50, scene: 'dune', weather: 'wind', phase: 'day', emotion: '愤怒', intensity: 4, valence: -0.7, arousal: 0.9, context: ['工作'], note: '计划被打乱，火气上来了。', tags: ['工作'], quote: '飘风不终朝，骤雨不终日。' },
+    { day: 21, hour: 19, minute: 0, scene: 'cloud', weather: 'classic', phase: 'dusk', emotion: '平静', intensity: 2, valence: 0.25, arousal: 0.2, context: ['生活'], note: '给自己煮了面，加了两个蛋。', tags: ['生活'], quote: '行到水穷处，坐看云起时。' },
+    { day: 22, hour: 17, minute: 25, scene: 'tundra', weather: 'snow', phase: 'dusk', emotion: '麻木', intensity: 2, valence: 0, arousal: 0.1, context: ['独处'], note: '今天很普通，但也没有坏事发生。', tags: ['日常'], quote: '花看半开，酒饮微醉。' },
+    { day: 23, hour: 20, minute: 30, scene: 'cliff', weather: 'fog', phase: 'night', emotion: '说不清', intensity: 3, valence: 0, arousal: 0.3, context: ['独处'], note: '想了很多，最后什么也没结论。', tags: ['思考'], quote: '行到水穷处，坐看云起时。' },
+    { day: 24, hour: 14, minute: 15, scene: 'canopy', weather: 'classic', phase: 'day', emotion: '平静', intensity: 2, valence: 0.3, arousal: 0.2, context: ['自然'], note: '路过一棵树，停下来看了会儿叶子。', tags: ['散步'], quote: '深林人不知，明月来相照。' },
+    { day: 25, hour: 11, minute: 45, scene: 'cloud', weather: 'classic', phase: 'day', emotion: '开心', intensity: 4, valence: 0.65, arousal: 0.5, context: ['生活'], note: '终于把房间彻底整理了一遍。', tags: ['整理'], quote: '山气日夕佳，飞鸟相与还。' },
+    { day: 26, hour: 9, minute: 30, scene: 'dune', weather: 'overcast', phase: 'dawn', emotion: '焦虑', intensity: 3, valence: -0.4, arousal: 0.7, context: ['工作'], note: '和人说话时有点紧张，怕说错。', tags: ['工作'], quote: '飘风不终朝，骤雨不终日。' },
+    { day: 27, hour: 20, minute: 50, scene: 'cliff', weather: 'rain', phase: 'night', emotion: '孤独', intensity: 3, valence: -0.42, arousal: 0.2, context: ['独处'], note: '一个人去看电影，散场时天已经黑了。', tags: ['电影'], quote: '深林人不知，明月来相照。' },
+    { day: 28, hour: 18, minute: 10, scene: 'tundra', weather: 'wind', phase: 'dusk', emotion: '孤独', intensity: 2, valence: -0.35, arousal: 0.25, context: ['独处'], note: '今天有点空，像风穿过房间。', tags: ['独处'], quote: '深林人不知，明月来相照。' },
+    { day: 29, hour: 12, minute: 0, scene: 'canopy', weather: 'classic', phase: 'day', emotion: '雀跃', intensity: 5, valence: 0.82, arousal: 0.7, context: ['关系'], note: '收到一个好消息，第一时间想告诉谁。', tags: ['好消息'], quote: '山气日夕佳，飞鸟相与还。' },
+    { day: 30, hour: 22, minute: 0, scene: 'cloud', weather: 'classic', phase: 'night', emotion: '平静', intensity: 3, valence: 0.3, arousal: 0.2, context: ['独处'], note: '这个月就这样过去了，想给自己留一句：慢一点也没关系。', tags: ['月末'], quote: '行到水穷处，坐看云起时。' },
   ];
   return samples.map((sample, index) => {
-    const date = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + sample.day);
+    const date = new Date(demoMonth.getFullYear(), demoMonth.getMonth(), sample.day);
     const controls = { ...(weatherValues[sample.weather] || {}) };
     return {
       id: `demo-${index + 1}`,
       date: dateKeyOf(date),
-      createdAt: new Date(date.getFullYear(), date.getMonth(), date.getDate(), Math.floor(sample.minutes / 60), sample.minutes % 60).getTime(),
+      createdAt: new Date(date.getFullYear(), date.getMonth(), date.getDate(), sample.hour, sample.minute).getTime(),
       updatedAt: Date.now(),
       sceneId: sample.scene,
       weather: sample.weather,
-      timeMinutes: sample.minutes,
+      timeMinutes: sample.hour * 60 + sample.minute,
       timePhase: sample.phase,
       timeMode: 'manual',
       cardId: cardIdFor({ sceneId: sample.scene, weather: sample.weather, timePhase: sample.phase }),
@@ -6142,6 +6167,7 @@ function buildDemoEntries() {
       selectedEmotion: sample.emotion,
       tags: sample.tags,
       signatureQuote: sample.quote,
+      backfilled: true,
       ai: {
         primary: sample.emotion,
         secondary: [],
@@ -6162,6 +6188,7 @@ updateAIPrivacyNote();
 requestPersistentStorage().catch(() => {});
 await hydratePrimaryData();
 moodEntries = IS_DEMO ? buildDemoEntries() : loadMoods().filter((e) => e && e.weather && VARIANTS[e.weather]);
+if (IS_DEMO) { reportPeriod = 'month'; reportAnchor = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1); }
 cardUnlocks = IS_DEMO ? {} : loadCardUnlocks();
 usageEvents = IS_DEMO ? [] : loadUsage();
 rebuildCardUnlocks();
