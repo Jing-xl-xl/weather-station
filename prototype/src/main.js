@@ -3696,6 +3696,7 @@ let activeLibraryTab = 'diary';
 let archiveSceneFilter = 'all';
 let archiveWeatherFilter = 'all';
 let archiveEmotionFilter = 'all';
+let archiveDateFilter = null;
 let overlayHideTimer = null;
 let cardUnlocks = {};
 let usageEvents = [];
@@ -4706,12 +4707,28 @@ function renderArchiveFilters() {
   archiveFilters.appendChild(make('weather', '全部天气', Object.entries(VARIANTS).filter(([id]) => WEATHER_IDS.includes(id)).map(([id, v]) => [id, v.label]), archiveWeatherFilter, (v) => { archiveWeatherFilter = v; }));
   const emotions = [...new Set(['开心','雀跃','平静','累','烦','难过','委屈','焦虑','孤独','愤怒','麻木','说不清'])];
   archiveFilters.appendChild(make('emotion', '全部情绪', emotions.map((id) => [id, id]), archiveEmotionFilter, (v) => { archiveEmotionFilter = v; }));
+  if (archiveDateFilter) {
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'archive-date-chip';
+    clear.textContent = `${archiveDateFilter.label} ×`;
+    clear.title = '清除日期筛选';
+    clear.addEventListener('click', () => { archiveDateFilter = null; renderArchive(); });
+    archiveFilters.appendChild(clear);
+  }
+}
+function openDiaryForRange(start, end, label) {
+  if (!start || !end) return;
+  archiveDateFilter = { start, end, label };
+  openArchive();
+  switchLibraryTab('diary');
 }
 function renderArchive() {
   if (!archiveListEl) return;
   renderArchiveFilters();
   const query = (archiveSearch?.value || '').trim().toLowerCase();
   const filtered = moodEntries
+    .filter((entry) => !archiveDateFilter || (entry.date >= archiveDateFilter.start && entry.date <= archiveDateFilter.end))
     .filter((entry) => archiveSceneFilter === 'all' || entry.sceneId === archiveSceneFilter)
     .filter((entry) => archiveWeatherFilter === 'all' || entry.weather === archiveWeatherFilter)
     .filter((entry) => archiveEmotionFilter === 'all' || (entry.ai?.primary || entry.selectedEmotion) === archiveEmotionFilter)
@@ -5006,7 +5023,7 @@ function reportRadarMetrics(entries) {
     const arousal = Number.isFinite(Number(ai.arousal)) ? Number(ai.arousal) : 0.35;
     const intensity = Number(ai.intensity) || 3;
     return {
-      valence, arousal, intensity,
+      valence, arousal, intensity, confidence: Number(ai.confidence) || 0.6,
       contexts: contexts.size,
       connected: contexts.has('关系') ? 1 : 0,
       stable: entry.weather === 'storm' ? 0.2 : entry.weather === 'rain' ? 0.55 : entry.weather === 'fog' ? 0.5 : 0.85,
@@ -5021,7 +5038,7 @@ function reportRadarMetrics(entries) {
     { label: '稳定', value: value((avg((row) => row.stable) - (avg((row) => row.intensity) - 3) * 0.08) * 100) },
     { label: '开放', value: value((avg((row) => row.contexts) / 3) * 100) },
     { label: '连接', value: value(avg((row) => row.connected) * 100) },
-    { label: '清晰', value: value((avg((row) => row.clear) + (avg((row) => Number(entries[0]?.ai?.confidence) || 0.6) - 0.6) * 0.2) * 100) },
+    { label: '清晰', value: value((avg((row) => row.clear) + (avg((row) => Number(row.confidence) || 0.6) - 0.6) * 0.2) * 100) },
   ];
 }
 function polygonPoints(values, cx, cy, radius) {
@@ -5050,7 +5067,7 @@ function radarSvg(entries) {
   const dots = metrics.map((metric, index) => {
     const angle = -Math.PI / 2 + (index * Math.PI * 2) / 6;
     const r = radius * (metric.value / 100);
-    return `<circle class="report-radar-dot" data-metric="${escapeHtml(metric.label)}" data-value="${metric.value}" cx="${(cx + Math.cos(angle) * r).toFixed(1)}" cy="${(cy + Math.sin(angle) * r).toFixed(1)}" r="3.6" fill="#c58f39"><title>${escapeHtml(metric.label)} ${metric.value}</title></circle>`;
+    return `<circle class="report-radar-dot" tabindex="0" role="img" aria-label="${escapeHtml(metric.label)} ${metric.value}" data-metric="${escapeHtml(metric.label)}" data-value="${metric.value}" cx="${(cx + Math.cos(angle) * r).toFixed(1)}" cy="${(cy + Math.sin(angle) * r).toFixed(1)}" r="3.6" fill="#c58f39"><title>${escapeHtml(metric.label)} ${metric.value}</title></circle>`;
   }).join('');
   const labels = metrics.map((metric, index) => {
     const angle = -Math.PI / 2 + (index * Math.PI * 2) / 6;
@@ -5069,7 +5086,7 @@ function donutSvg(rows, total) {
     const dash = `${length.toFixed(2)} ${(276.46 - length).toFixed(2)}`;
     const offsetValue = (-offset).toFixed(2);
     offset += length;
-    return `<circle class="report-donut-segment" data-key="${escapeHtml(key)}" data-label="${escapeHtml(VARIANTS[key]?.label || key)}" data-count="${count}" cx="60" cy="60" r="44" fill="none" stroke="${palette[index % palette.length]}" stroke-width="13" stroke-dasharray="${dash}" stroke-dashoffset="${offsetValue}" transform="rotate(-90 60 60)"><title>${escapeHtml(VARIANTS[key]?.label || key)} ${count}</title></circle>`;
+    return `<circle class="report-donut-segment" tabindex="0" role="img" aria-label="${escapeHtml(VARIANTS[key]?.label || key)} ${count} 条" data-key="${escapeHtml(key)}" data-label="${escapeHtml(VARIANTS[key]?.label || key)}" data-count="${count}" cx="60" cy="60" r="44" fill="none" stroke="${palette[index % palette.length]}" stroke-width="13" stroke-dasharray="${dash}" stroke-dashoffset="${offsetValue}" transform="rotate(-90 60 60)"><title>${escapeHtml(VARIANTS[key]?.label || key)} ${count}</title></circle>`;
   }).join('');
   return `<div class="report-donut-wrap"><svg class="report-donut-svg" viewBox="0 0 120 120" role="img" aria-label="天气分布">${segments}<text x="60" y="57" text-anchor="middle" class="report-donut-total" data-donut-total>${total}</text><text x="60" y="73" text-anchor="middle" class="report-donut-caption" data-donut-caption>条记录</text></svg></div>`;
 }
@@ -5079,7 +5096,8 @@ function reportTrendBuckets(range, entries, period) {
     const labels = ['一', '二', '三', '四', '五', '六', '日'];
     for (let index = 0; index < 7; index++) {
       const date = new Date(range.start.getFullYear(), range.start.getMonth(), range.start.getDate() + index);
-      buckets.push({ key: dateKeyOf(date), label: labels[index], entries: entries.filter((entry) => entry.date === dateKeyOf(date)) });
+      const key = dateKeyOf(date);
+      buckets.push({ key, label: labels[index], startKey: key, endKey: key, entries: entries.filter((entry) => entry.date === key) });
     }
   } else if (period === 'month') {
     const total = Math.ceil(range.end.getDate() / 7);
@@ -5091,12 +5109,17 @@ function reportTrendBuckets(range, entries, period) {
         const day = Number(entry.date.slice(-2));
         return day >= startDay && day <= endDay && entry.date.startsWith(prefix);
       });
-      buckets.push({ key: `w${index}`, label: `${startDay}-${endDay}`, entries: dayEntries });
+      const startKey = `${prefix}${String(startDay).padStart(2, '0')}`;
+      const endKey = `${prefix}${String(endDay).padStart(2, '0')}`;
+      buckets.push({ key: `w${index}`, label: `${startDay}-${endDay}`, startKey, endKey, entries: dayEntries });
     }
   } else {
     for (let month = 0; month < 12; month++) {
       const prefix = `${range.start.getFullYear()}-${String(month + 1).padStart(2, '0')}`;
-      buckets.push({ key: prefix, label: `${month + 1}月`, entries: entries.filter((entry) => entry.date.startsWith(prefix)) });
+      const daysInMonth = new Date(range.start.getFullYear(), month + 1, 0).getDate();
+      const startKey = `${prefix}-01`;
+      const endKey = `${prefix}-${String(daysInMonth).padStart(2, '0')}`;
+      buckets.push({ key: prefix, label: `${month + 1}月`, startKey, endKey, entries: entries.filter((entry) => entry.date.startsWith(prefix)) });
     }
   }
   return buckets.map((bucket) => {
@@ -5116,16 +5139,21 @@ function reportLineSvg(range, entries, period) {
   const points = buckets.map((bucket, index) => bucket.value === null ? null : `${x(index).toFixed(1)},${y(bucket.value).toFixed(1)}`).filter(Boolean).join(' ');
   const dots = buckets.map((bucket, index) => {
     if (bucket.value === null) return `<circle cx="${x(index).toFixed(1)}" cy="${(height - bottom).toFixed(1)}" r="2.5" fill="rgba(60,47,42,.16)"/>`;
-    return `<circle class="report-line-point" data-index="${index}" data-label="${escapeHtml(bucket.label)}" data-value="${bucket.value.toFixed(1)}" data-weather="${escapeHtml(VARIANTS[bucket.weather]?.label || '—')}" cx="${x(index).toFixed(1)}" cy="${y(bucket.value).toFixed(1)}" r="4.5" fill="${VARIANTS[bucket.weather]?.colors?.gold || '#c58f39'}"><title>${escapeHtml(bucket.label)} · ${bucket.value.toFixed(1)}/5</title></circle>`;
+    return `<circle class="report-line-point" tabindex="0" role="button" data-index="${index}" data-label="${escapeHtml(bucket.label)}" data-value="${bucket.value.toFixed(1)}" data-start="${bucket.startKey}" data-end="${bucket.endKey}" data-weather="${escapeHtml(VARIANTS[bucket.weather]?.label || '—')}" aria-label="${escapeHtml(bucket.label)}，强度 ${bucket.value.toFixed(1)} / 5，${escapeHtml(VARIANTS[bucket.weather]?.label || '天气')}" cx="${x(index).toFixed(1)}" cy="${y(bucket.value).toFixed(1)}" r="4.5" fill="${VARIANTS[bucket.weather]?.colors?.gold || '#c58f39'}"><title>${escapeHtml(bucket.label)} · ${bucket.value.toFixed(1)}/5</title></circle>`;
   }).join('');
   const labels = buckets.map((bucket, index) => `<text x="${x(index).toFixed(1)}" y="${height - 10}" text-anchor="middle" class="report-line-label">${escapeHtml(bucket.label)}</text>`).join('');
   return `<svg class="report-line-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="情绪强度趋势">${grid}<polyline class="report-line-path" points="${points}" fill="none" stroke="#3d7c77" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>${dots}${labels}</svg>`;
 }
-function commitDemoData() {
-  if (!window.confirm('把 32 条演示记录写入本机真实数据？\n现有记录会保留，之后可以在日记里删除。')) return;
+function commitDemoData({ replace = false } = {}) {
+  const message = replace
+    ? '用 32 条演示记录替换当前真实数据？\n现有记录会先备份到本机，之后可以恢复。'
+    : '把 32 条演示记录写入本机真实数据？\n现有记录会保留，之后可以在日记里删除。';
+  if (!window.confirm(message)) return;
   const demoEntries = buildDemoEntries();
   let existing = [];
   try { existing = JSON.parse(localStorage.getItem(MOOD_KEY) || '[]'); } catch (e) {}
+  if (existing.length) localStorage.setItem('weather-station.moods.backup-before-demo.v1', JSON.stringify(existing));
+  if (replace) existing = [];
   const byId = new Map();
   for (const entry of [...existing, ...demoEntries]) {
     if (entry && entry.id) byId.set(entry.id, entry);
@@ -5172,7 +5200,7 @@ function renderReport() {
   const weatherRows = stats.weather.slice(0, 5);
   const emotionChips = stats.emotion.slice(0, 3).map(([key, count]) => `<span class="report-emotion-chip">${escapeHtml(key)} <b>${count}</b></span>`).join('');
   reportContent.innerHTML = `
-    ${IS_DEMO ? '<div class="report-demo-badge">演示数据 · 不会写入本地记录<button id="commit-demo" type="button">写入真实数据</button></div>' : ''}
+    ${IS_DEMO ? '<div class="report-demo-badge">演示数据 · 不会写入本地记录<button id="commit-demo" type="button">追加真实数据</button><button id="replace-demo" type="button">替换为 32 条</button></div>' : ''}
     <section class="report-hero report-compact-hero">
       <div class="report-cover-kicker">WEATHER REPORT · ${reportPeriod.toUpperCase()}</div>
       <div class="report-hero-line"><h2>${escapeHtml(reportLabel(reportPeriod, range))}</h2><span class="report-hero-note">${stats.entries < (reportPeriod === 'week' ? 3 : 5) ? `再记录 ${(reportPeriod === 'week' ? 3 : 5) - stats.entries} 条，会更完整` : '这段天气已经成形'}</span></div>
@@ -5206,7 +5234,9 @@ function renderReport() {
   const summaryToggle = reportContent.querySelector('#report-summary-toggle');
   if (summaryToggle) summaryToggle.addEventListener('click', () => { reportSummaryExpanded = !reportSummaryExpanded; renderReport(); });
   const commitDemo = reportContent.querySelector('#commit-demo');
-  if (commitDemo) commitDemo.addEventListener('click', commitDemoData);
+  if (commitDemo) commitDemo.addEventListener('click', () => commitDemoData({ replace: false }));
+  const replaceDemo = reportContent.querySelector('#replace-demo');
+  if (replaceDemo) replaceDemo.addEventListener('click', () => commitDemoData({ replace: true }));
   setupReportInteractions();
 }
 function setupReportInteractions() {
@@ -5246,15 +5276,30 @@ function setupReportInteractions() {
     };
     segment.addEventListener('mouseenter', activate);
     segment.addEventListener('mouseleave', deactivate);
+    segment.addEventListener('focus', activate);
+    segment.addEventListener('blur', deactivate);
+    segment.addEventListener('keydown', (event) => { if (event.key === 'Escape') deactivate(); });
     if (legend) {
       legend.addEventListener('mouseenter', activate);
       legend.addEventListener('mouseleave', deactivate);
     }
   });
   reportContent.querySelectorAll('.report-line-point').forEach((point) => {
-    point.addEventListener('mouseenter', (event) => show(`${point.dataset.label} · 强度 ${point.dataset.value}/5 · ${point.dataset.weather}`, event.clientX, event.clientY));
-    point.addEventListener('mousemove', (event) => show(`${point.dataset.label} · 强度 ${point.dataset.value}/5 · ${point.dataset.weather}`, event.clientX, event.clientY));
+    const text = `${point.dataset.label} · 强度 ${point.dataset.value}/5 · ${point.dataset.weather}`;
+    point.addEventListener('mouseenter', (event) => show(text, event.clientX, event.clientY));
+    point.addEventListener('mousemove', (event) => show(text, event.clientX, event.clientY));
     point.addEventListener('mouseleave', hide);
+    point.addEventListener('focus', () => { const rect = point.getBoundingClientRect(); show(text, rect.left + rect.width / 2, rect.top); });
+    point.addEventListener('blur', hide);
+    point.addEventListener('click', () => openDiaryForRange(point.dataset.start, point.dataset.end, point.dataset.label));
+    point.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openDiaryForRange(point.dataset.start, point.dataset.end, point.dataset.label); }
+    });
+  });
+  reportContent.querySelectorAll('.report-radar-dot').forEach((dot) => {
+    const text = `${dot.dataset.metric} ${dot.dataset.value}`;
+    dot.addEventListener('focus', () => { const rect = dot.getBoundingClientRect(); show(text, rect.left, rect.top); });
+    dot.addEventListener('blur', hide);
   });
 }
 
@@ -5360,9 +5405,10 @@ function drawReportLineCanvas(ctx, range, entries, x, y, width, height) {
   });
   ctx.textAlign = 'left';
 }
-function exportReportCard() {
+async function exportReportCard() {
   if (!reportStatsCache?.entries.length) { showToast('先记录一条，再导出报告'); return; }
   const { range, stats, entries } = reportStatsCache;
+  try { if (document.fonts?.ready) await document.fonts.ready; } catch (e) {}
   const canvas = document.createElement('canvas');
   canvas.width = 1080; canvas.height = 1440;
   const ctx = canvas.getContext('2d');
