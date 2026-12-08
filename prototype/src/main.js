@@ -3633,6 +3633,8 @@ const aiAnalyzeBtn = document.querySelector('#ai-analyze');
 const aiStatusEl = document.querySelector('#ai-status');
 const aiResultEl = document.querySelector('#ai-result');
 const aiPrivacyEl = document.querySelector('#ai-privacy');
+const localNotice = document.querySelector('#local-notice');
+const localNoticeDismiss = document.querySelector('#local-notice-dismiss');
 const moodNoteEl = document.querySelector('#mood-note');
 const moodTagsEl = document.querySelector('#mood-tags');
 const moodDateInput = document.querySelector('#mood-date');
@@ -4155,7 +4157,7 @@ function updateAIPrivacyNote() {
     ? '本地分析 · 文字不会离开浏览器'
     : mode === 'proxy'
       ? '通过代理分析 · 关闭标签页后清除密钥'
-      : '云端会话 · Key 加密保存在本机';
+      : '云端分析 · 当次文字会发送给 DeepSeek · Key 只存本机';
 }
 function backupBytesToBase64(bytes) {
   let binary = '';
@@ -4421,6 +4423,12 @@ async function downloadFullOfflineDeck() {
   }
 }
 
+function setPanelInert(panel, inert) {
+  if (!panel) return;
+  panel.inert = inert;
+  panel.toggleAttribute('inert', inert);
+}
+
 async function openSettings() {
   if (!settingsDrawer) return;
   await hydrateAIConfig();
@@ -4433,6 +4441,7 @@ async function openSettings() {
   if (settingsStatusEl) settingsStatusEl.textContent = '';
   showOverlay();
   overlayEl.classList.add('is-open');
+  setPanelInert(settingsDrawer, false);
   settingsDrawer.classList.add('is-open');
   settingsOpen = true;
   document.body.classList.add('modal-open');
@@ -4440,6 +4449,7 @@ async function openSettings() {
 function closeSettings() {
   if (!settingsOpen) return;
   settingsOpen = false;
+  setPanelInert(settingsDrawer, true);
   settingsDrawer.classList.remove('is-open');
   overlayEl.classList.remove('is-open');
   document.body.classList.remove('modal-open');
@@ -4490,6 +4500,7 @@ function openMoodSheet(entry = null, options = {}) {
   if (currentAI) renderAIResult(currentAI, false);
   showOverlay();
   overlayEl.classList.add('is-open');
+  setPanelInert(moodSheet, false);
   moodSheet.classList.add('is-open');
   sheetOpen = true;
   document.body.classList.add('modal-open');
@@ -4499,6 +4510,7 @@ function openMoodSheet(entry = null, options = {}) {
 function closeMoodSheet() {
   if (!sheetOpen) return;
   sheetOpen = false;
+  setPanelInert(moodSheet, true);
   moodSheet.classList.remove('is-open');
   overlayEl.classList.remove('is-open');
   document.body.classList.remove('modal-open');
@@ -4608,6 +4620,7 @@ function tomorrowLineFor(entry) {
 
 function hideSignedCard() {
   if (!signedCardModal) return;
+  setPanelInert(signedCardModal, true);
   signedCardModal.classList.remove('is-open');
   signedCardModal.setAttribute('aria-hidden', 'true');
 }
@@ -4621,6 +4634,7 @@ async function showSignedCard(entry) {
     const canvas = drawCardFront(entry, cardArt);
     signedCardDataUrl = canvas.toDataURL('image/png');
     signedCardImage.src = signedCardDataUrl;
+    setPanelInert(signedCardModal, false);
     if (signedCardDownload) {
       signedCardDownload.disabled = !signedCardHighRes;
       signedCardDownload.textContent = signedCardHighRes ? '保存签牌' : '联网后保存高清';
@@ -4978,11 +4992,13 @@ function openEntryDetail(entry) {
     const card = cardFor(entry);
     if (card) entryDetailCardPreview.appendChild(cardFaceElement(card));
   }
+  setPanelInert(entryDetail, false);
   entryDetail.classList.add('is-open');
   entryDetail.setAttribute('aria-hidden', 'false');
 }
 function closeEntryDetail() {
   if (!entryDetail) return;
+  setPanelInert(entryDetail, true);
   entryDetail.classList.remove('is-open');
   entryDetail.setAttribute('aria-hidden', 'true');
   currentDetailEntry = null;
@@ -5021,11 +5037,13 @@ function openCardDetail(card) {
     }
   }
   if (cardFavoriteBtn) cardFavoriteBtn.textContent = unlock.favorite ? '★ 已收藏' : '收藏';
+  setPanelInert(cardDetail, false);
   cardDetail.classList.add('is-open');
   cardDetail.setAttribute('aria-hidden', 'false');
 }
 function closeCardDetail() {
   if (!cardDetail) return;
+  setPanelInert(cardDetail, true);
   cardDetail.classList.remove('is-open');
   cardDetail.setAttribute('aria-hidden', 'true');
   currentDetailCard = null;
@@ -5666,6 +5684,7 @@ function openArchive() {
   renderCardCollection();
   showOverlay();
   overlayEl.classList.add('is-open');
+  setPanelInert(archiveDrawer, false);
   archiveDrawer.classList.add('is-open');
   archiveOpen = true;
   document.body.classList.add('modal-open');
@@ -5676,6 +5695,7 @@ function openArchive() {
 function closeArchive() {
   if (!archiveOpen) return;
   archiveOpen = false;
+  setPanelInert(archiveDrawer, true);
   archiveDrawer.classList.remove('is-open');
   overlayEl.classList.remove('is-open');
   document.body.classList.remove('modal-open');
@@ -7869,6 +7889,7 @@ function finishIntro() {
     introVeil.hidden = true;
   }
   document.body.classList.remove('intro');
+  setTimeout(revealLocalNotice, 120);
 }
 
 function beginIntro() {
@@ -7929,6 +7950,30 @@ if (introEnabled) {
   if (introVeil) introVeil.hidden = true;
   if (introStart) introStart.disabled = true;
 }
+
+// A one-time, dismissible disclosure for direct visitors. It does not block the scene.
+const LOCAL_NOTICE_KEY = 'weather-station.local-notice.v2';
+function revealLocalNotice() {
+  if (!localNotice) return;
+  try {
+    if (localStorage.getItem(LOCAL_NOTICE_KEY) === '1') return;
+  } catch (error) {}
+  localNotice.hidden = false;
+  requestAnimationFrame(() => localNotice.classList.add('is-visible'));
+}
+function dismissLocalNotice() {
+  if (!localNotice) return;
+  try { localStorage.setItem(LOCAL_NOTICE_KEY, '1'); } catch (error) {}
+  localNotice.classList.remove('is-visible');
+  setTimeout(() => { localNotice.hidden = true; }, 180);
+}
+if (localNoticeDismiss) {
+  localNoticeDismiss.addEventListener('click', (event) => {
+    event.stopPropagation();
+    dismissLocalNotice();
+  });
+}
+if (!introEnabled) setTimeout(revealLocalNotice, 700);
 
 // ---------- Animate ----------// ---------- Animate ----------// ---------- Animate ----------
 const t0 = performance.now();

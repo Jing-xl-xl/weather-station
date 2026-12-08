@@ -4,16 +4,266 @@
 
 卡牌编号、名称、导出和资源质量以 [卡牌交付规范](../docs/card-deck-spec.md) 为准。
 
-![scene](screenshots/scene_01.png)
 
-## Run
+## 在线体验与隐私
+
+在线体验：
+
+```txt
+https://jing-xl-xl.github.io/weather-station/
+```
+
+这是纯静态、本地优先的公开应用：
+
+- 无需注册，日记和卡册默认只保存在当前浏览器；
+- 不填写 DeepSeek API Key 也能使用本地关键词分析；
+- 填写 Key 后，当次文字和情绪会由浏览器直接发送给 DeepSeek；
+- Key 只保存在本机，不经过本站服务器，也不上传 GitHub；
+- API 费用由用户自己的 DeepSeek 账号承担；
+- AI 输出不构成心理诊断、医疗建议或治疗。
+
+完整数据流见仓库根目录的 [PRIVACY.md](../PRIVACY.md)。
+
+## 本地运行与部署
+
+### 环境要求
+
+- Node.js 22 LTS（与 GitHub Actions 一致）
+- npm 10+
+- 现代 Chrome / Safari
+- 可选：macOS Safari 用于运行 `test:sw`
+
+仓库包含 160 张卡图和缩略图，首次 clone 和安装需要一点时间。
+
+### 获取代码
 
 ```bash
-npm install
+git clone https://github.com/Jing-xl-xl/weather-station.git
+cd weather-station/prototype
+```
+
+只运行、不开发时可以使用浅克隆：
+
+```bash
+git clone --depth 1 https://github.com/Jing-xl-xl/weather-station.git
+```
+
+### 安装依赖
+
+```bash
+npm ci
+```
+
+使用 `npm ci` 而不是 `npm install`，以保证依赖版本与 `package-lock.json` 一致。
+
+### 开发模式
+
+```bash
 npm run dev
 ```
 
-打开 Vite 输出的本地地址；建议用 Chrome/Safari。
+默认地址：
+
+```txt
+http://127.0.0.1:5173/
+```
+
+开发模式不会注册 Service Worker，适合调试页面和动画，不用于验证离线缓存。
+
+### 生产构建与预览
+
+```bash
+npm run build
+npm run preview
+```
+
+构建输出：
+
+```txt
+prototype/dist/
+```
+
+预览默认端口：
+
+```txt
+http://127.0.0.1:5180/
+```
+
+Service Worker、`precache-manifest.json`、离线缓存和卡图路径应在这个模式下验证。
+
+### 用普通静态服务器运行
+
+不要直接双击 `dist/index.html` 用 `file://` 打开。
+
+```bash
+npx serve dist
+```
+
+或：
+
+```bash
+python3 -m http.server 4173 --directory dist
+```
+
+Service Worker 需要 HTTPS 或 localhost；局域网 HTTP 地址通常无法启用离线缓存。
+
+### 子路径部署
+
+如果站点部署在：
+
+```txt
+https://example.com/weather-station/
+```
+
+构建时指定 base：
+
+```bash
+PAGES_BASE=/weather-station/ npm run build
+```
+
+然后部署 `prototype/dist/`。
+
+如果部署在域名根路径：
+
+```txt
+https://example.com/
+```
+
+可以不设置 `PAGES_BASE`，默认就是 `/`。
+
+注意事项：
+
+- base 必须以 `/` 开头并以 `/` 结尾；
+- base 错误会导致 JS、CSS、卡图和 Service Worker 404；
+- GitHub Actions 会根据仓库名自动设置子路径。
+
+### GitHub Pages
+
+仓库已包含：
+
+```txt
+.github/workflows/deploy.yml
+```
+
+推送到 `main` 后，Actions 会：
+
+1. 在 `prototype` 目录执行 `npm ci`、`npm run test:cards`、`npm run build`；
+2. 生成 `precache-manifest.json`；
+3. 上传 `prototype/dist`；
+4. 部署到 GitHub Pages。
+
+首次使用时，仓库设置中的 Pages Source 应选择 **GitHub Actions**。
+
+### Netlify / Cloudflare Pages / Vercel
+
+构建配置：
+
+```txt
+Root directory: prototype
+Build command: npm ci && npm run build
+Publish directory: dist
+Node version: 22
+```
+
+如果平台部署在子路径，同样需要设置 `PAGES_BASE`。
+
+### DeepSeek API Key
+
+不填写 Key：
+
+```txt
+本地关键词解析
+不联网
+不产生 API 费用
+```
+
+填写 Key：
+
+```txt
+浏览器直接请求 https://api.deepseek.com
+当次文字会发送给 DeepSeek
+费用由用户自己的 DeepSeek 账号承担
+```
+
+自部署注意：
+
+- 不要把站长 Key 嵌入前端；
+- 不要做共享 Key 或免费代理；
+- 不要提交 `.env`、Key 或截图；
+- 如果更换域名，需要测试 DeepSeek CORS；
+- 远程请求失败时会回退本地分析；
+- 用户应使用单独的、有限额的 Key。
+
+### 离线与 PWA
+
+离线能力只在生产构建中生效，并且需要：
+
+```txt
+HTTPS 或 localhost
+```
+
+首次在线打开后：
+
+1. Service Worker 预缓存 app shell；
+2. 空闲时预热 160 张缩略图；
+3. 最近全图最多缓存 80 张；
+4. 设置页可手动下载完整 160 张全图（约 92.3MB）。
+
+完整卡册默认不自动下载。移动网络下请注意流量。
+
+### 更新
+
+```bash
+git pull --ff-only
+npm ci
+npm run test:cards
+npm run build
+```
+
+如果更新了卡图、字体、Service Worker 或缓存策略，需要同步升级缓存版本。
+
+### 常见问题
+
+**页面空白 / JS 404**
+检查部署路径与 `PAGES_BASE` 是否一致。
+
+**卡图 404**
+确认 `public/cards/` 已随构建发布，并且访问路径带有正确 base。
+
+**离线不生效**
+确认使用生产构建、HTTPS 或 localhost、首次在线加载过，并且没有禁用 Service Worker。
+
+**DeepSeek 请求失败**
+检查 Key、账户余额/限额、网络、CORS 和浏览器控制台。失败后应用会回退本地分析。
+
+**导出的签牌模糊**
+高清导出必须使用全图；全图未缓存时应用会阻止低清导出。
+
+**换端口后记录消失**
+localStorage、IndexedDB 和 Service Worker 都按 origin 隔离。5173、5180 和线上域名之间不共享数据。
+
+### 目录结构
+
+```txt
+prototype/
+  index.html
+  src/
+    main.js
+    cards.js
+    aiClient.js
+    storage.js
+    scenes/
+  public/
+    cards/
+    decor/
+    fonts/
+    manifest.webmanifest
+    sw.js
+  scripts/
+    verify-cards.mjs
+    verify-sw.mjs
+  vite.config.js
+```
 
 ## Test
 
@@ -80,12 +330,6 @@ npm run test:sw -- --quick
 - `?variant=snow`：冷蓝灰，雪点
 - `?variant=storm`：夜色，暴雨 + 闪电
 
-![classic](screenshots/variant_classic.png)
-![garden](screenshots/variant_garden.png)
-![rain](screenshots/variant_rain.png)
-![fog](screenshots/variant_fog.png)
-![snow](screenshots/variant_snow.png)
-![storm](screenshots/variant_storm.png)
 
 ## Module options
 
@@ -97,9 +341,6 @@ npm run test:sw -- --quick
 
 示例：[Spire + Arcade](http://127.0.0.1:5173/?variant=classic&tower=spire&gate=arcade)
 
-![spire](screenshots/module_spire.png)
-![arcade gate](screenshots/module_arcade.png)
-![back view](screenshots/back_view.png)
 
 ## Controls
 
@@ -126,7 +367,7 @@ npm run test:sw -- --quick
 - **偶然事件**：主事件互斥（鸟/石），灯/看塔可叠加；按权重 + 冷却调度。
 - `prefers-reduced-motion` 时关闭自动事件。
 
-## Architecture## Architecture
+## Architecture
 
 - `BASE_SPEC`：5 层台地 + 中轴（大楼梯 / 门廊 / 主塔 / 侧塔）的数据定义。
 - `VARIANTS`：色盘、背景、光照、曝光、天气、模块选择。
@@ -175,13 +416,16 @@ npm run test:sw -- --quick
 - **主界面**：左上日期 + 今天提问；底部中央 `记录此刻`；左下 `天气档案`；右上天气控制台。
 - **记录 sheet**：天气选择 + 当前天气控制项 + 一句备注 + 标签 + 保存；底部上滑 420ms。
 - **天气档案**：右侧 400px drawer；本地 `localStorage` 保存；点击记录回到那一天。
-- **入场**：首屏先显示 start gate；用户点击 `进入天气台` 后才播放约 3.4s 的 veil + 岛体 + 相机 + HUD 动画；`?nointro` 跳过。
+- **入场**：首屏先显示 start gate；用户点击 `进入天气台` 后才播放约 1.8s 的遮罩、岛体、相机和 HUD 动画；`?nointro` 跳过，减少动态模式下自动跳过。
 - **天气过渡**：1.2s；打开 sheet/drawer 时场景 dim，不做全屏重载。
 - **保存**：关闭 sheet + 轻 toast + 今日 CTA 更新。
 
 ## AI input (DeepSeek)
 
 - AI 结果会按 intensity 写入当前天气滑杆（如 RAIN/WET、FOG/DENSITY、STORM/LIGHTNING），并显示 `→ WEATHER · 67%`。
+- 不填写 Key 时使用本地关键词解析，文字不会离开浏览器。
+- 填写 Key 后，当次文字和情绪会由浏览器直接发送给 DeepSeek；报告 AI 只发送聚合统计，不发送日记原文。
+- 设置页与首次访问提示会说明 Key、数据流向和敏感信息边界；完整说明见 [PRIVACY.md](../PRIVACY.md)。
 
 - 前端：`src/aiClient.js`；浏览器直连 DeepSeek `https://api.deepseek.com/chat/completions`。
 - `AI ⚙` 中填写 DeepSeek API Key，选择 `deepseek-chat` / `deepseek-reasoner`，点击 `连接 DeepSeek`。
@@ -219,6 +463,7 @@ npm run test:sw -- --quick
 - Open `AI ⚙`, paste a DeepSeek API key, choose `deepseek-chat` or `deepseek-reasoner`, then `连接 DeepSeek`.
 - The key is encrypted in local storage; the decryption key is kept in IndexedDB. Closing the tab does not remove it.
 - The browser calls `https://api.deepseek.com/chat/completions` directly. DeepSeek responds with CORS headers for browser origins.
+- Remote AI sends the current text and selected emotion; without a key, analysis stays local.
 - If the key/network fails, the app automatically falls back to local parsing.
 - No API base URL or proxy fields are shown in the UI.
 - `server/interpret.mjs` is a legacy optional proxy and is not wired into the current UI.

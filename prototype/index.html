@@ -3,13 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.deepseek.com ws:; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self';">
+    <meta name="description" content="天气台：把今天的心情变成一座漂浮岛的天气，收集 160 张固定天气卡牌。" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <link rel="canonical" href="https://jing-xl-xl.github.io/weather-station/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="天气台 · 情绪天气记录" />
+    <meta property="og:description" content="把今天的心情变成一场天气，收集 160 张固定天气卡牌。" />
+    <meta property="og:url" content="https://jing-xl-xl.github.io/weather-station/" />
+    <meta property="og:image" content="https://jing-xl-xl.github.io/weather-station/icon-512.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.deepseek.com ws://127.0.0.1:5173 ws://localhost:5173; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self';">
     <meta name="theme-color" content="#2f6d68" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" href="%BASE_URL%icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
     <link rel="apple-touch-icon" href="%BASE_URL%icon-192.png" />
-    <title>天气台 · 风格 Spike 01</title>
+    <title>天气台 · 情绪天气记录</title>
     <link rel="stylesheet" href="/src/style.css" />
   <style>
 /* Critical mobile bottom layout: survives stale cached stylesheet. */
@@ -21,6 +31,7 @@
 </style>
 </head>
   <body class="intro">
+    <noscript><div class="noscript-note">天气台需要启用 JavaScript 才能运行，请启用后刷新页面。</div></noscript>
     <div id="app"></div>
     <div id="scene-veil" aria-hidden="true"></div>
     <div id="scene-grade" aria-hidden="true"></div>
@@ -50,7 +61,7 @@
         <div class="title-row">
           <h1>天气台</h1>
           <div class="scene-picker" id="scene-picker">
-            <button class="scene-current" id="scene-current" type="button" aria-expanded="false" aria-label="切换观测站">
+            <button class="scene-current" id="scene-current" type="button" aria-expanded="false" aria-label="切换观测站" aria-controls="scene-menu">
               <span class="scene-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24"><path d="M3 17h18M6 17V10h6V7h4v3h2v7M8 10l2-2M5 20h14"/></svg>
               </span>
@@ -88,7 +99,7 @@
         <div class="scene-menu-backdrop" id="scene-menu-backdrop" hidden></div>
         <p class="question">今天，你是什么天气？</p>
         <div class="time-picker" id="time-picker">
-          <button class="time-pill" id="time-pill" type="button" aria-expanded="false" aria-label="调整观测时间">
+          <button class="time-pill" id="time-pill" type="button" aria-expanded="false" aria-label="调整观测时间" aria-controls="time-popover">
             <span class="time-icon" id="time-icon" aria-hidden="true">☀</span>
             <span id="time-label">DAY · 14:32</span>
             <span class="time-mode" id="time-mode">AUTO</span>
@@ -151,7 +162,7 @@
       <button class="export-card" id="export-card" type="button" hidden>导出签牌</button>
     </div>
     <div class="overlay" id="overlay" hidden></div>
-    <section class="mood-sheet" id="mood-sheet" aria-hidden="true">
+    <section class="mood-sheet" id="mood-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-hidden="true" inert>
       <div class="sheet-handle" aria-hidden="true"></div>
       <header class="sheet-head">
         <div>
@@ -185,11 +196,11 @@
         <button class="sheet-save" id="sheet-save" type="button">存入天气台</button>
       </footer>
     </section>
-    <aside class="archive-drawer" id="archive-drawer" aria-hidden="true">
+    <aside class="archive-drawer" id="archive-drawer" role="dialog" aria-modal="true" aria-labelledby="archive-title" aria-hidden="true" inert>
       <header class="archive-head">
         <div>
           <div class="sheet-kicker">WEATHER MEMORY</div>
-          <h2>记忆库</h2>
+          <h2 id="archive-title">记忆库</h2>
         </div>
         <button class="sheet-close" id="archive-close" type="button" aria-label="关闭">×</button>
       </header>
@@ -201,7 +212,7 @@
       <section class="library-panel" id="library-diary">
         <div class="library-toolbar">
           <button class="library-action" id="backfill-btn" type="button">＋ 补记</button>
-          <input class="library-search" id="archive-search" type="search" placeholder="搜索文字 / 备注 / 标签" autocomplete="off">
+          <input class="library-search" id="archive-search" type="search" placeholder="搜索文字 / 备注 / 标签" aria-label="搜索记录" autocomplete="off">
         </div>
         <div class="archive-filters" id="archive-filters"></div>
         <div class="archive-stat" id="archive-stat">还没有记录</div>
@@ -216,7 +227,7 @@
           <div class="card-progress-bar"><i id="card-progress-bar"></i></div>
         </div>
         <div class="card-toolbar">
-          <input class="card-search" id="card-search" type="search" placeholder="搜索卡牌" autocomplete="off">
+          <input class="card-search" id="card-search" type="search" placeholder="搜索卡牌" aria-label="搜索卡牌" autocomplete="off">
           <button class="card-favorite-filter" id="card-favorite-filter" type="button">只看收藏</button>
           <select class="card-sort" id="card-sort" aria-label="卡册排序">
             <option value="default">默认顺序</option>
@@ -251,7 +262,7 @@
         </div>
       </section>
     </aside>
-    <section class="entry-detail" id="entry-detail" aria-hidden="true">
+    <section class="entry-detail" id="entry-detail" role="dialog" aria-modal="true" aria-labelledby="entry-detail-date" aria-hidden="true" inert>
       <div class="entry-detail-card">
         <header class="entry-detail-head">
           <div>
@@ -273,7 +284,7 @@
         </div>
       </div>
     </section>
-    <section class="signed-card-modal" id="signed-card-modal" aria-hidden="true">
+    <section class="signed-card-modal" id="signed-card-modal" aria-hidden="true" inert>
       <div class="signed-card-backdrop" id="signed-card-backdrop"></div>
       <div class="signed-card-panel" role="dialog" aria-modal="true" aria-label="天气签牌">
         <button class="signed-card-close" id="signed-card-close" type="button" aria-label="关闭">×</button>
@@ -284,7 +295,7 @@
         </div>
       </div>
     </section>
-    <section class="entry-detail card-detail" id="card-detail" aria-hidden="true">
+    <section class="entry-detail card-detail" id="card-detail" role="dialog" aria-modal="true" aria-labelledby="card-detail-title" aria-hidden="true" inert>
       <div class="entry-detail-card">
         <header class="entry-detail-head">
           <div>
@@ -302,15 +313,15 @@
         </div>
       </div>
     </section>
-    <aside class="settings-drawer" id="settings-drawer" aria-hidden="true">
+    <aside class="settings-drawer" id="settings-drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true" inert>
       <header class="archive-head">
         <div>
           <div class="sheet-kicker">LOCAL AI SETUP</div>
-          <h2>AI 接入</h2>
+          <h2 id="settings-title">AI 接入</h2>
         </div>
         <button class="sheet-close" id="settings-close" type="button" aria-label="关闭">×</button>
       </header>
-      <p class="settings-note">只需两步：填写 DeepSeek API Key，选择模型，点击连接。Key 会加密保存在本机，同一设备和浏览器下次打开自动使用；不写入 Git。</p>
+      <p class="settings-note">只需两步：填写 DeepSeek API Key，选择模型，点击连接。Key 会加密保存在本机；启用远程 AI 时，当次文字会发送给 DeepSeek。请使用单独的有限额 Key，不要使用主账号高权限 Key。</p>
       <label class="settings-field">
         <span>DEEPSEEK API KEY</span>
         <input id="ai-key-input" type="password" placeholder="sk-..." autocomplete="new-password" spellcheck="false">
@@ -322,7 +333,7 @@
           <option value="deepseek-reasoner">DeepSeek Reasoner</option>
         </select>
       </label>
-      <div class="settings-safety">Key 加密保存在本机 IndexedDB；同一设备自动使用。不要把 Key 写进 .env、截图或 Git。</div>
+      <div class="settings-safety">Key 的加密数据保存在本机浏览器，解密密钥保存在 IndexedDB；浏览器脚本仍可能读取，请勿使用主账号 Key，也不要把 Key 写进截图、Issue 或 Git。不要输入密码、身份证、住址、医疗记录等敏感信息。</div>
       <div class="settings-actions">
         <button id="ai-test" type="button">连接 DeepSeek</button>
         <button id="ai-clear" type="button">清除密钥</button>
@@ -367,15 +378,22 @@
     <div class="controls">
       <div class="hint">拖拽旋转 / 滚轮缩放 / 点击模块</div>
       <div class="add-tray" hidden>
-        <button data-add="tree">TREE</button>
-        <button data-add="cactus">CACTUS</button>
-        <button data-add="rock">ROCK</button>
+        <button type="button" data-add="tree">TREE</button>
+        <button type="button" data-add="cactus">CACTUS</button>
+        <button type="button" data-add="rock">ROCK</button>
       </div>
       <div class="scene-module-tray" id="scene-module-tray" hidden></div>
       <button class="add-btn" type="button">+ ADD</button>
       <button class="settings-btn" id="settings-btn" type="button" title="AI 接入">AI ⚙</button>
       <button class="sound-btn" type="button" aria-pressed="true">♪ ON</button>
       <button class="rotate-btn" type="button" title="Reset view">⌂ RESET</button>
+    </div>
+    <div class="local-notice" id="local-notice" role="note" aria-live="polite" hidden>
+      <div class="local-notice-copy">
+        <strong>本地优先 · 无需登录</strong>
+        <span>记录只存本机。不填 Key 也能使用本地分析；联网并启用远程 AI 时，当次文字会发送给 DeepSeek。<a href="https://github.com/Jing-xl-xl/weather-station/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">隐私说明</a></span>
+      </div>
+      <button id="local-notice-dismiss" type="button">知道了</button>
     </div>
     <div class="toast"></div>
     <div id="lightning" aria-hidden="true">
