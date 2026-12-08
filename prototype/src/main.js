@@ -3631,6 +3631,13 @@ const backupPlain = document.querySelector('#backup-plain');
 const backupImport = document.querySelector('#backup-import');
 const backupFile = document.querySelector('#backup-file');
 const backupStatus = document.querySelector('#backup-status');
+const signedCardModal = document.querySelector('#signed-card-modal');
+const signedCardImage = document.querySelector('#signed-card-image');
+const signedCardBackdrop = document.querySelector('#signed-card-backdrop');
+const signedCardClose = document.querySelector('#signed-card-close');
+const signedCardDone = document.querySelector('#signed-card-done');
+const signedCardDownload = document.querySelector('#signed-card-download');
+let signedCardDataUrl = '';
 const installAppBtn = document.querySelector('#install-app');
 const installHelp = document.querySelector('#install-help');
 const storageStatus = document.querySelector('#storage-status');
@@ -3664,6 +3671,7 @@ let archiveOpen = false;
 let selectedEmotion = '';
 let currentAI = null;
 let analyzing = false;
+let autoAnalyzeTimer = null;
 let settingsOpen = false;
 let currentEntryDate = localDateKey();
 let currentDetailEntry = null;
@@ -3935,10 +3943,19 @@ function renderEmotionChips() {
     btn.addEventListener('click', () => {
       selectedEmotion = selectedEmotion === emotion ? '' : emotion;
       renderEmotionChips();
+      scheduleAutoAnalyze();
       if (aiAnalyzeBtn) aiAnalyzeBtn.disabled = analyzing || (!moodTextEl.value.trim() && !selectedEmotion);
     });
     emotionChipsEl.appendChild(btn);
   }
+}
+function sceneForMood(ai, text = '') {
+  const source = `${text} ${(ai?.context || []).join(' ')} ${ai?.primary || ''}`;
+  if (/工作|老板|同事|加班|项目|学习|考试|论文|累|疲惫|重复|消耗/.test(source)) return 'tundra';
+  if (/关系|朋友|家人|父母|喜欢|爱|陪伴|拥抱|温柔/.test(source)) return 'canopy';
+  if (/海|浪|远方|边界|告别|离开|辽阔/.test(source)) return 'cliff';
+  if (/自由|空|风|沙漠|旅行|出发|开阔/.test(source)) return 'dune';
+  return 'cloud';
 }
 function renderAIResult(ai, applyWeather = true) {
   if (!aiResultEl || !ai) return;
@@ -4012,7 +4029,20 @@ function renderAIResult(ai, applyWeather = true) {
       applyWeatherControls();
     }
     renderWeatherControls();
+    const suggestedScene = sceneForMood(ai, moodTextEl ? moodTextEl.value : '');
+    if (suggestedScene && suggestedScene !== state.scene) switchScene(suggestedScene);
   }
+}
+function scheduleAutoAnalyze() {
+  if (!sheetOpen) return;
+  if (autoAnalyzeTimer) clearTimeout(autoAnalyzeTimer);
+  const text = moodTextEl ? moodTextEl.value.trim() : '';
+  if (!text && !selectedEmotion) return;
+  if (text.length < 8 && !selectedEmotion) return;
+  autoAnalyzeTimer = setTimeout(() => {
+    autoAnalyzeTimer = null;
+    if (!analyzing && sheetOpen) analyzeMood();
+  }, 700);
 }
 async function analyzeMood() {
   if (analyzing) return;
@@ -4406,6 +4436,35 @@ function tomorrowLineFor(entry) {
   return lines[entry.sceneId] || '明天，再来看一次天气。';
 }
 
+function hideSignedCard() {
+  if (!signedCardModal) return;
+  signedCardModal.classList.remove('is-open');
+  signedCardModal.setAttribute('aria-hidden', 'true');
+}
+async function showSignedCard(entry) {
+  if (!signedCardModal || !signedCardImage) return;
+  try {
+    if (document.fonts?.ready) await document.fonts.ready;
+    await DECOR_READY;
+    const cardArt = await loadCardArtForEntry(entry);
+    const canvas = drawCardFront(entry, cardArt);
+    signedCardDataUrl = canvas.toDataURL('image/png');
+    signedCardImage.src = signedCardDataUrl;
+    signedCardModal.classList.add('is-open');
+    signedCardModal.setAttribute('aria-hidden', 'false');
+  } catch (error) {
+    showToast('签牌生成失败，请重试');
+  }
+}
+function downloadSignedCard() {
+  if (!signedCardDataUrl) return;
+  const a = document.createElement('a');
+  a.href = signedCardDataUrl;
+  a.download = `天气台_${localDateKey()}_签牌.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
 function saveMood() {
   const today = localDateKey();
   const note = moodNoteEl ? moodNoteEl.value.trim() : '';
@@ -4444,6 +4503,7 @@ function saveMood() {
   entry.ai = currentAI;
   entry.note = note;
   entry.tags = tags;
+  entry.signatureQuote = entry.signatureQuote || quoteForEntry(entry).text;
   if (!existing) moodEntries.unshift(entry);
 
   let unlocked = { card: null, isNew: false };
@@ -4459,6 +4519,7 @@ function saveMood() {
   viewingMoodId = null;
   closeMoodSheet();
   updateProductUI();
+  showSignedCard(entry);
   if (unlocked.isNew) {
     showToast(`新卡收录 · ${unlocked.card.title} · ${Object.keys(cardUnlocks).length}/${CARD_TOTAL}`);
   } else if (unlocked.card) {
@@ -5490,192 +5551,53 @@ function drawImageCover(ctx, image, x, y, width, height) {
   const drawH = image.naturalHeight * scale;
   ctx.drawImage(image, x + (width - drawW) / 2, y + (height - drawH) / 2, drawW, drawH);
 }
+const CARD_CONTROL_LABELS = {
+  sun: '日光', haze: '薄雾', bloom: '花开', wind: '风', cloud: '云量', soft: '柔光',
+  gloom: '阴云', gust: '阵风', rain: '雨', wet: '湿度', mist: '雾', density: '雾浓度',
+  height: '雾高', drift: '雾移', snow: '雪', accum: '积雪', lightning: '闪电', thunder: '雷声',
+};
+function cardParamLine(entry) {
+  const emotion = entry?.ai?.primary || entry?.selectedEmotion || '说不清';
+  const intensity = entry?.ai?.intensity || Math.max(1, Math.min(5, Math.round(moodPrimaryValue(entry) / 20)));
+  const controls = entry?.controls || weatherValues[entry?.weather] || {};
+  const order = WEATHER_CONTROLS[entry?.weather] || [];
+  const parts = [`情绪 ${emotion} ${intensity}/5`];
+  for (const control of order) {
+    const value = Number(controls[control.id]);
+    if (Number.isFinite(value)) parts.push(`${CARD_CONTROL_LABELS[control.id] || control.label} ${Math.round(value * 100)}`);
+  }
+  return parts.join(' · ');
+}
 function drawCardFront(entry, cardArt = null) {
-  const W = 1080, H = 1620;
+  const W = 1080, H = 1620, ART_H = 1440;
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   paperBase(ctx, W, H);
-  const ink = '#2d3733';
-  const muted = 'rgba(45,55,51,.62)';
-  const accent = '#b47b4e';
-  const scene = SCENES[entry.sceneId] || SCENES.cloud;
-  const phase = TIME_PHASES[entry.timePhase || timePhaseFor(entry.timeMinutes ?? 720)] || TIME_PHASES.day;
-  const weather = VARIANTS[entry.weather] || VARIANTS.classic;
-  const phaseMinutes = { dawn: 360, day: 720, dusk: 1080, night: 1320 }[entry.timePhase] || 720;
-  const time = formatClock(Number.isFinite(entry.timeMinutes) ? entry.timeMinutes : phaseMinutes);
-  const hasCardArt = Boolean(cardArt && cardArt.complete && cardArt.naturalWidth);
-  if (hasCardArt) {
-    drawImageCover(ctx, cardArt, 0, 0, W, H);
+
+  // Full card illustration: exact 3:4, never cropped or overlaid.
+  if (cardArt && cardArt.complete && cardArt.naturalWidth) {
+    ctx.drawImage(cardArt, 0, 0, W, ART_H);
   } else {
-  const sceneX = 30, sceneY = 0, sceneW = 1020, sceneH = 1210, sceneR = 112;
-
-  // No top masthead: the scene starts at the top edge.
-  // paper backing + shadow
-  ctx.save();
-  ctx.shadowColor = 'rgba(70,50,35,.28)';
-  ctx.shadowBlur = 30;
-  ctx.shadowOffsetY = 16;
-  paperCutPath(ctx, sceneX + 12, sceneY + 14, sceneW, sceneH, sceneR);
-  ctx.fillStyle = '#ead8bc';
-  ctx.fill();
-  ctx.restore();
-
-  // scene paper-cut
-  ctx.save();
-  paperCutPath(ctx, sceneX, sceneY, sceneW, sceneH, sceneR);
-  ctx.clip();
-  const plate = ctx.createLinearGradient(sceneX, sceneY, sceneX, sceneY + sceneH);
-  plate.addColorStop(0, cardThemeFor(entry).bgTop);
-  plate.addColorStop(0.6, cardThemeFor(entry).bgMid);
-  plate.addColorStop(1, cardThemeFor(entry).bgBottom);
-  ctx.fillStyle = plate;
-  ctx.fillRect(sceneX, sceneY, sceneW, sceneH);
-  const theme = cardThemeFor(entry);
-  const darkScene = cardLuminance(theme.bgMid) < 0.48;
-  const sceneData = captureSceneForCard(sceneW, sceneH, entry);
-  if (sceneData) {
-    // sceneData is copied from the live renderer, so its sRGB colour is intact.
-    ctx.drawImage(sceneData, sceneX, sceneY, sceneW, sceneH);
-  }
-  // Gold texture is an overlay on the scene background, but the island is masked out.
-  const texture = document.createElement('canvas');
-  texture.width = sceneW; texture.height = sceneH;
-  const tctx = texture.getContext('2d');
-  drawScenePattern(tctx, entry, 0, 0, sceneW, sceneH, darkScene ? '#E2C184' : '#B98A45', darkScene ? 0.30 : 0.26);
-  if (sceneData) {
-    tctx.globalCompositeOperation = 'destination-out';
-    tctx.drawImage(sceneData, 0, 0, sceneW, sceneH);
-  }
-  ctx.drawImage(texture, sceneX, sceneY);
-  ctx.restore();
-
-  // gold edge follows the paper-cut
-  ctx.save();
-  paperCutPath(ctx, sceneX, sceneY, sceneW, sceneH, sceneR);
-  ctx.strokeStyle = '#c9a15e';
-  ctx.lineWidth = 3;
-  ctx.shadowColor = 'rgba(90,60,25,.22)';
-  ctx.shadowBlur = 8;
-  ctx.stroke();
-  ctx.shadowBlur = 0;
-  paperCutPath(ctx, sceneX + 4, sceneY + 4, sceneW - 8, sceneH - 8, sceneR - 4);
-  ctx.strokeStyle = 'rgba(255,248,231,.85)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.restore();
-
-  // one paper-cut emblem only, kept left of the vertical title strip
-  const emblems = {
-    cloud: ['cloudTrail', 650, 34, 260, 97, -0.08],
-    canopy: ['canopyLeaf', 720, 30, 200, 218, 0.14],
-    dune: ['duneGrass', 740, 34, 190, 173, -0.14],
-    tundra: ['tundraIce', 760, 32, 160, 178, 0.07],
-    cliff: ['cliffWave', 700, 32, 210, 188, -0.07],
-  };
-  const emblem = emblems[entry.sceneId] || emblems.cloud;
-  drawDecorImage(ctx, emblem[0], sceneX + emblem[1], sceneY + emblem[2], emblem[3], emblem[4], emblem[5]);
-
-  // vertical title strip, centered characters
-  const vx = sceneX + sceneW - 84, vy = 70, vw = 46, vh = 190;
-  ctx.save();
-  ctx.shadowColor = 'rgba(70,50,35,.2)'; ctx.shadowBlur = 10;
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(vx, vy, vw, vh, 5); else ctx.rect(vx, vy, vw, vh);
-  ctx.fillStyle = '#fff7e7'; ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = '#c9a15e'; ctx.lineWidth = 1.5; ctx.stroke();
-  ctx.fillStyle = ink; ctx.font = '400 28px "LXGW WenKai TC", "Kaiti SC", serif';
-  ctx.textAlign = 'center';
-  const chars = [...(scene.label || '云台').slice(0, 2)];
-  chars.forEach((ch, i) => ctx.fillText(ch, vx + vw / 2, vy + 58 + i * 46));
-  ctx.fillStyle = muted; ctx.font = '600 8px "PingFang SC", sans-serif';
-  ctx.fillText((entry.sceneId || 'cloud').toUpperCase(), vx + vw / 2, vy + 170);
-  ctx.textAlign = 'left';
-  ctx.restore();
-
+    const fallback = captureSceneForCard(W, ART_H, entry);
+    if (fallback) ctx.drawImage(fallback, 0, 0, W, ART_H);
   }
 
-  // vellum text sheet: lower ~1/3
-  const panelY = 1190;
-  ctx.save();
-  ctx.shadowColor = 'rgba(70,50,35,.20)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = -4;
-  vellumPath(ctx, 24, panelY, W - 48, H - panelY - 12);
-  ctx.fillStyle = 'rgba(255,249,238,.992)'; ctx.fill();
-  ctx.restore();
-  ctx.save();
-  vellumPath(ctx, 24, panelY, W - 48, H - panelY - 12);
-  ctx.strokeStyle = 'rgba(201,161,94,.5)'; ctx.lineWidth = 1; ctx.stroke();
-  ctx.restore();
+  // Separate paper area below the artwork.
+  ctx.fillStyle = '#f7efe1';
+  ctx.fillRect(0, ART_H, W, H - ART_H);
+  ctx.strokeStyle = 'rgba(177,132,72,.62)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, ART_H + 1); ctx.lineTo(W, ART_H + 1); ctx.stroke();
 
-  const left = 64, right = W - 64;
-  const colSplit = 600, rightX = 624;
-  const labelY = panelY + 34;
-  const titleY = panelY + 94;
-  const bodyY = panelY + 152;
-  const quoteY = panelY + 94;
-  const sourceY = panelY + 196;
+  const quote = entry.signatureQuote || quoteForEntry(entry).text;
+  ctx.fillStyle = '#2d3733';
+  ctx.font = '400 31px "LXGW WenKai TC", "Kaiti SC", "STKaiti", serif';
+  drawWrappedText(ctx, quote, 64, ART_H + 52, W - 128, 39, 2);
 
-  // left column: mood + diary
-  ctx.fillStyle = muted;
-  ctx.font = '600 11px "PingFang SC", "Noto Sans SC", sans-serif';
-  ctx.fillText(`情绪 · ${entry.ai?.intensity || Math.max(1, Math.min(5, Math.round(moodPrimaryValue(entry) / 20)))}/5`, left, labelY);
-
-  const emo = entry.ai?.primary || entry.selectedEmotion || '说不清';
-  ctx.fillStyle = ink;
-  ctx.font = '400 60px "LXGW WenKai TC", "Kaiti SC", "STKaiti", serif';
-  ctx.fillText(emo, left, titleY);
-
-  const diary = entry.note || entry.text || '';
-  const sceneLine = sceneLineFor(entry);
-  const bodyText = diary ? (textOverlap(diary, sceneLine) > 0.34 ? diary : `${diary} ${sceneLine}`) : sceneLine;
-  ctx.fillStyle = ink;
-  ctx.font = '400 23px "Songti SC", "Noto Serif SC", serif';
-  drawWrappedText(ctx, bodyText, left, bodyY, 510, 36, 2);
-
-  // center spine
-  ctx.strokeStyle = 'rgba(201,161,94,.42)';
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(colSplit, panelY + 28); ctx.lineTo(colSplit, panelY + 238); ctx.stroke();
-
-  // right column: signature
-  ctx.fillStyle = accent;
-  ctx.font = '600 11px "PingFang SC", "Noto Sans SC", sans-serif';
-  ctx.fillText('今日签文', rightX, labelY);
-  const q = quoteForEntry(entry);
-  ctx.fillStyle = ink;
-  ctx.font = '400 30px "LXGW WenKai TC", "Kaiti SC", "STKaiti", serif';
-  drawWrappedText(ctx, q.text, rightX, quoteY, 392, 38, 2);
-  ctx.fillStyle = muted;
-  ctx.font = '400 14px "Songti SC", "Noto Serif SC", serif';
-  ctx.fillText(`—— ${q.author}${q.source}`, rightX, sourceY);
-
-  // bottom rail
-  ctx.strokeStyle = 'rgba(45,55,51,.16)';
-  ctx.beginPath(); ctx.moveTo(left, panelY + 260); ctx.lineTo(right, panelY + 260); ctx.stroke();
-
-  ctx.fillStyle = ink;
-  ctx.font = '400 14px "PingFang SC", "Noto Sans SC", sans-serif';
-  ctx.fillText(`${scene.label} · ${phase.en} ${time} · ${weather.label}`, left, panelY + 300);
-
-  if (entry.tags?.length) {
-    ctx.fillStyle = muted;
-    ctx.font = '400 13px "PingFang SC", "Noto Sans SC", sans-serif';
-    ctx.fillText(entry.tags.slice(0,3).map((t) => '#' + t).join('   '), left, panelY + 246);
-  }
-
-  // small seal, aligned to the bottom right above the footer
-  const sealX = W - 100, sealY = panelY + 332;
-  ctx.strokeStyle = '#c9a15e'; ctx.lineWidth = 1.35;
-  ctx.beginPath(); ctx.arc(sealX, sealY, 25, 0, Math.PI*2); ctx.stroke();
-  ctx.globalAlpha = .5; ctx.beginPath(); ctx.arc(sealX, sealY, 19, 0, Math.PI*2); ctx.stroke(); ctx.globalAlpha = 1;
-  ctx.fillStyle = accent; ctx.font = '400 16px "LXGW WenKai TC", "Kaiti SC", serif';
-  ctx.textAlign = 'center'; ctx.fillText((scene.label || '天')[0], sealX, sealY + 6); ctx.textAlign = 'left';
-
-  // footer
-  ctx.fillStyle = muted; ctx.font = '400 12px "PingFang SC", "Noto Sans SC", sans-serif';
-  ctx.fillText(`天气台 · ${(entry.date || '').replaceAll('-', '.')}`, left, H - 24);
-  ctx.textAlign = 'right'; ctx.fillText('A WEATHER FOR A FEELING', right, H - 24); ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(45,55,51,.60)';
+  ctx.font = '400 13px "PingFang SC", "Noto Sans SC", sans-serif';
+  ctx.fillText(cardParamLine(entry), 64, H - 22, W - 128);
   return canvas;
 }
 function drawCardBack(entry) {
@@ -5985,6 +5907,10 @@ if (cardExportBtn) cardExportBtn.addEventListener('click', () => {
 });
 if (entryDetail) entryDetail.addEventListener('click', (event) => { if (event.target === entryDetail) closeEntryDetail(); });
 if (cardDetail) cardDetail.addEventListener('click', (event) => { if (event.target === cardDetail) closeCardDetail(); });
+if (signedCardBackdrop) signedCardBackdrop.addEventListener('click', hideSignedCard);
+if (signedCardClose) signedCardClose.addEventListener('click', hideSignedCard);
+if (signedCardDone) signedCardDone.addEventListener('click', hideSignedCard);
+if (signedCardDownload) signedCardDownload.addEventListener('click', downloadSignedCard);
 if (reportPeriods.length) {
   reportPeriods.forEach((button) => button.addEventListener('click', () => {
     reportPeriod = button.dataset.period;
@@ -6007,16 +5933,19 @@ if (sheetSave) sheetSave.addEventListener('click', saveMood);
 if (aiAnalyzeBtn) aiAnalyzeBtn.addEventListener('click', analyzeMood);
 if (moodTextEl) moodTextEl.addEventListener('input', () => {
   if (aiAnalyzeBtn) aiAnalyzeBtn.disabled = analyzing || (!moodTextEl.value.trim() && !selectedEmotion);
+  scheduleAutoAnalyze();
 });
 if (archiveClose) archiveClose.addEventListener('click', closeArchive);
 if (overlayEl) overlayEl.addEventListener('click', () => {
-  if (sheetOpen) closeMoodSheet();
+  if (signedCardModal?.classList.contains('is-open')) hideSignedCard();
+  else if (sheetOpen) closeMoodSheet();
   else if (archiveOpen) closeArchive();
   else if (settingsOpen) closeSettings();
 });
 window.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
-  if (sheetOpen) closeMoodSheet();
+  if (signedCardModal?.classList.contains('is-open')) hideSignedCard();
+  else if (sheetOpen) closeMoodSheet();
   else if (archiveOpen) closeArchive();
   else if (settingsOpen) closeSettings();
 });

@@ -125,9 +125,16 @@ export async function loadSnapshot() {
 }
 export async function hydratePrimaryData() {
   try {
-    const snapshot = await loadSnapshot();
-    const localLast = Number(localStorage.getItem(LAST_SYNC_KEY) || 0);
     const hasLocal = Boolean(localStorage.getItem(KEYS.entries));
+    if (hasLocal) {
+      persistSnapshot().catch(() => {});
+      return 'localStorage';
+    }
+    const snapshot = await Promise.race([
+      loadSnapshot(),
+      new Promise((resolve) => setTimeout(() => resolve(null), 900)),
+    ]);
+    const localLast = Number(localStorage.getItem(LAST_SYNC_KEY) || 0);
     const snapshotHasData = Boolean(snapshot && Array.isArray(snapshot.entries) && snapshot.entries.length);
     if (snapshotHasData && (!hasLocal || snapshot.savedAt >= localLast)) {
       writeValue(KEYS.entries, snapshot.entries || []);
@@ -138,7 +145,7 @@ export async function hydratePrimaryData() {
       return 'indexeddb';
     }
     if (hasLocal) {
-      await persistSnapshot();
+      persistSnapshot().catch(() => {});
       return 'localStorage';
     }
   } catch (error) {
