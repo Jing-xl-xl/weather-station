@@ -5050,7 +5050,7 @@ function radarSvg(entries) {
   const dots = metrics.map((metric, index) => {
     const angle = -Math.PI / 2 + (index * Math.PI * 2) / 6;
     const r = radius * (metric.value / 100);
-    return `<circle cx="${(cx + Math.cos(angle) * r).toFixed(1)}" cy="${(cy + Math.sin(angle) * r).toFixed(1)}" r="3.2" fill="#c58f39"/>`;
+    return `<circle class="report-radar-dot" data-metric="${escapeHtml(metric.label)}" data-value="${metric.value}" cx="${(cx + Math.cos(angle) * r).toFixed(1)}" cy="${(cy + Math.sin(angle) * r).toFixed(1)}" r="3.6" fill="#c58f39"><title>${escapeHtml(metric.label)} ${metric.value}</title></circle>`;
   }).join('');
   const labels = metrics.map((metric, index) => {
     const angle = -Math.PI / 2 + (index * Math.PI * 2) / 6;
@@ -5069,9 +5069,9 @@ function donutSvg(rows, total) {
     const dash = `${length.toFixed(2)} ${(276.46 - length).toFixed(2)}`;
     const offsetValue = (-offset).toFixed(2);
     offset += length;
-    return `<circle class="report-donut-segment" cx="60" cy="60" r="44" fill="none" stroke="${palette[index % palette.length]}" stroke-width="13" stroke-dasharray="${dash}" stroke-dashoffset="${offsetValue}" transform="rotate(-90 60 60)"><title>${escapeHtml(VARIANTS[key]?.label || key)} ${count}</title></circle>`;
+    return `<circle class="report-donut-segment" data-key="${escapeHtml(key)}" data-label="${escapeHtml(VARIANTS[key]?.label || key)}" data-count="${count}" cx="60" cy="60" r="44" fill="none" stroke="${palette[index % palette.length]}" stroke-width="13" stroke-dasharray="${dash}" stroke-dashoffset="${offsetValue}" transform="rotate(-90 60 60)"><title>${escapeHtml(VARIANTS[key]?.label || key)} ${count}</title></circle>`;
   }).join('');
-  return `<div class="report-donut-wrap"><svg class="report-donut-svg" viewBox="0 0 120 120" role="img" aria-label="天气分布">${segments}<text x="60" y="57" text-anchor="middle" class="report-donut-total">${total}</text><text x="60" y="73" text-anchor="middle" class="report-donut-caption">条记录</text></svg></div>`;
+  return `<div class="report-donut-wrap"><svg class="report-donut-svg" viewBox="0 0 120 120" role="img" aria-label="天气分布">${segments}<text x="60" y="57" text-anchor="middle" class="report-donut-total" data-donut-total>${total}</text><text x="60" y="73" text-anchor="middle" class="report-donut-caption" data-donut-caption>条记录</text></svg></div>`;
 }
 function reportTrendBuckets(range, entries, period) {
   const buckets = [];
@@ -5116,7 +5116,7 @@ function reportLineSvg(range, entries, period) {
   const points = buckets.map((bucket, index) => bucket.value === null ? null : `${x(index).toFixed(1)},${y(bucket.value).toFixed(1)}`).filter(Boolean).join(' ');
   const dots = buckets.map((bucket, index) => {
     if (bucket.value === null) return `<circle cx="${x(index).toFixed(1)}" cy="${(height - bottom).toFixed(1)}" r="2.5" fill="rgba(60,47,42,.16)"/>`;
-    return `<circle cx="${x(index).toFixed(1)}" cy="${y(bucket.value).toFixed(1)}" r="4" fill="${VARIANTS[bucket.weather]?.colors?.gold || '#c58f39'}"><title>${escapeHtml(bucket.label)} · ${bucket.value.toFixed(1)}/5</title></circle>`;
+    return `<circle class="report-line-point" data-index="${index}" data-label="${escapeHtml(bucket.label)}" data-value="${bucket.value.toFixed(1)}" data-weather="${escapeHtml(VARIANTS[bucket.weather]?.label || '—')}" cx="${x(index).toFixed(1)}" cy="${y(bucket.value).toFixed(1)}" r="4.5" fill="${VARIANTS[bucket.weather]?.colors?.gold || '#c58f39'}"><title>${escapeHtml(bucket.label)} · ${bucket.value.toFixed(1)}/5</title></circle>`;
   }).join('');
   const labels = buckets.map((bucket, index) => `<text x="${x(index).toFixed(1)}" y="${height - 10}" text-anchor="middle" class="report-line-label">${escapeHtml(bucket.label)}</text>`).join('');
   return `<svg class="report-line-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="情绪强度趋势">${grid}<polyline class="report-line-path" points="${points}" fill="none" stroke="#3d7c77" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>${dots}${labels}</svg>`;
@@ -5186,7 +5186,7 @@ function renderReport() {
       <section class="report-chart-card report-donut-card">
         <header><span>天气分布</span><small>WEATHER MIX</small></header>
         ${donutSvg(weatherRows, stats.entries)}
-        <div class="report-donut-legend">${weatherRows.map(([key, count], index) => `<span><i style="background:${['#d6a552','#9cb8ad','#7f9f9b','#b78a69','#8a9a8e'][index % 5]}"></i>${escapeHtml(VARIANTS[key]?.label || key)} <b>${count}</b></span>`).join('')}</div>
+        <div class="report-donut-legend">${weatherRows.map(([key, count], index) => `<span data-key="${escapeHtml(key)}"><i style="background:${['#d6a552','#9cb8ad','#7f9f9b','#b78a69','#8a9a8e'][index % 5]}"></i>${escapeHtml(VARIANTS[key]?.label || key)} <b>${count}</b></span>`).join('')}</div>
         <div class="report-emotion-row">${emotionChips}</div>
       </section>
     </div>
@@ -5201,12 +5201,63 @@ function renderReport() {
       ${reportSummaryExpanded ? `<p class="report-summary-closing">${escapeHtml(closing)}</p>` : ''}
       <div class="report-footnote">最常去：${escapeHtml(SCENES[topScene]?.label || '—')} · 最常记录：${escapeHtml(TIME_PHASES[topPhase]?.label || '—')}${quote ? ` · “${escapeHtml(quote)}”` : ''}</div>
     </section>
+    <div class="report-chart-tooltip" id="report-tooltip" hidden></div>
   `;
   const summaryToggle = reportContent.querySelector('#report-summary-toggle');
   if (summaryToggle) summaryToggle.addEventListener('click', () => { reportSummaryExpanded = !reportSummaryExpanded; renderReport(); });
   const commitDemo = reportContent.querySelector('#commit-demo');
   if (commitDemo) commitDemo.addEventListener('click', commitDemoData);
+  setupReportInteractions();
 }
+function setupReportInteractions() {
+  const tooltip = reportContent.querySelector('#report-tooltip');
+  const show = (text, x, y) => {
+    if (!tooltip) return;
+    tooltip.textContent = text;
+    tooltip.hidden = false;
+    tooltip.style.left = `${Math.min(window.innerWidth - 190, x + 10)}px`;
+    tooltip.style.top = `${Math.max(12, y - 14)}px`;
+  };
+  const hide = () => { if (tooltip) tooltip.hidden = true; };
+  reportContent.querySelectorAll('.report-radar-dot').forEach((dot) => {
+    dot.addEventListener('mouseenter', (event) => show(`${dot.dataset.metric} ${dot.dataset.value}`, event.clientX, event.clientY));
+    dot.addEventListener('mousemove', (event) => show(`${dot.dataset.metric} ${dot.dataset.value}`, event.clientX, event.clientY));
+    dot.addEventListener('mouseleave', hide);
+  });
+  const total = reportContent.querySelector('[data-donut-total]');
+  const caption = reportContent.querySelector('[data-donut-caption]');
+  const resetDonut = () => { if (total) total.textContent = total.dataset.total || total.textContent; if (caption) caption.textContent = '条记录'; };
+  if (total) total.dataset.total = total.textContent;
+  const segments = reportContent.querySelectorAll('.report-donut-segment');
+  segments.forEach((segment) => {
+    const key = segment.dataset.key;
+    const legend = reportContent.querySelector(`.report-donut-legend [data-key="${key}"]`);
+    const activate = () => {
+      segments.forEach((item) => item.classList.toggle('is-active', item === segment));
+      if (total) total.textContent = segment.dataset.count;
+      if (caption) caption.textContent = segment.dataset.label;
+      if (legend) legend.classList.add('is-active');
+    };
+    const deactivate = () => {
+      segment.classList.remove('is-active');
+      if (legend) legend.classList.remove('is-active');
+      if (total) total.textContent = total.dataset.total;
+      if (caption) caption.textContent = '条记录';
+    };
+    segment.addEventListener('mouseenter', activate);
+    segment.addEventListener('mouseleave', deactivate);
+    if (legend) {
+      legend.addEventListener('mouseenter', activate);
+      legend.addEventListener('mouseleave', deactivate);
+    }
+  });
+  reportContent.querySelectorAll('.report-line-point').forEach((point) => {
+    point.addEventListener('mouseenter', (event) => show(`${point.dataset.label} · 强度 ${point.dataset.value}/5 · ${point.dataset.weather}`, event.clientX, event.clientY));
+    point.addEventListener('mousemove', (event) => show(`${point.dataset.label} · 强度 ${point.dataset.value}/5 · ${point.dataset.weather}`, event.clientX, event.clientY));
+    point.addEventListener('mouseleave', hide);
+  });
+}
+
 async function generateReport() {
   if (!reportStatsCache) return;
   if (!reportStatsCache.entries.length) { showToast('先记录一条，再生成总结'); return; }
