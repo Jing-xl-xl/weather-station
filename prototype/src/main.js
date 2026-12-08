@@ -3598,6 +3598,9 @@ const backfillBtn = document.querySelector('#backfill-btn');
 const archiveSearch = document.querySelector('#archive-search');
 const archiveFilters = document.querySelector('#archive-filters');
 const cardGrid = document.querySelector('#card-grid');
+const cardSearch = document.querySelector('#card-search');
+const cardFavoriteFilter = document.querySelector('#card-favorite-filter');
+const cardSceneProgress = document.querySelector('#card-scene-progress');
 const cardEmpty = document.querySelector('#card-empty');
 const cardProgressNum = document.querySelector('#card-progress-num');
 const cardProgressBar = document.querySelector('#card-progress-bar');
@@ -3678,6 +3681,7 @@ let currentDetailEntry = null;
 let currentDetailCard = null;
 let cardSceneFilter = 'all';
 let cardWeatherFilter = 'all';
+let cardFavoriteOnly = false;
 let reportPeriod = 'week';
 let reportAnchor = new Date();
 let reportNarrative = null;
@@ -4534,17 +4538,23 @@ function entryTimeLabel(entry) {
 function entryWeatherLabel(entry) {
   return `${SCENES[entry.sceneId]?.label || '云台'} · ${VARIANTS[entry.weather]?.label || 'SUNNY'} · ${TIME_PHASES[entry.timePhase]?.label || '昼'}`;
 }
-function cardFaceElement(card, { compact = false, full = false } = {}) {
+function cardFaceElement(card, { compact = false, full = false, locked = false } = {}) {
   const face = document.createElement('div');
   face.className = 'card-face';
   const weather = VARIANTS[card.weatherId] || VARIANTS.classic;
   face.style.setProperty('--card-bg', card.weatherAccent || weather.bgMid || '#8d9d92');
   face.style.background = `linear-gradient(155deg, ${card.weatherAccent || '#9cae9f'} 0%, ${weather.bgTop || '#355f5e'} 58%, ${weather.bgBottom || '#d8d0bb'} 100%)`;
+  if (locked) face.classList.add('is-locked');
   face.innerHTML = `
     <div class="card-face-content">
       <div><div class="card-face-kicker">${card.subtitle}</div><div class="card-face-title">${card.title}</div></div>
-      <div class="card-face-sub">WEATHER STATION · ${card.sceneLabel}</div>
+      <div class="card-face-sub">${locked ? 'NOT YET OBSERVED' : `WEATHER STATION · ${card.sceneLabel}`}</div>
     </div>`;
+  if (locked) {
+    const title = face.querySelector('.card-face-title');
+    if (title) title.textContent = '尚未收集';
+  }
+  if (!locked) {
   const art = new Image();
   art.className = 'card-art';
   art.alt = '';
@@ -4552,6 +4562,7 @@ function cardFaceElement(card, { compact = false, full = false } = {}) {
   art.onload = () => face.prepend(art);
   art.onerror = () => art.remove();
   art.src = full ? card.image : (card.thumb || card.image);
+  }
   if (!compact) {
     const mark = document.createElement('span');
     mark.className = 'card-favorite-mark';
@@ -4601,35 +4612,55 @@ function renderCardFilters() {
 function renderCardCollection() {
   if (!cardGrid) return;
   renderCardFilters();
-  const collected = getCollectedCards()
+  const query = (cardSearch?.value || '').trim().toLowerCase();
+  const filtered = CARD_CATALOG
     .filter((card) => cardSceneFilter === 'all' || card.sceneId === cardSceneFilter)
     .filter((card) => cardWeatherFilter === 'all' || card.weatherId === cardWeatherFilter)
+    .filter((card) => !query || `${card.title} ${card.sceneLabel} ${card.weatherZh} ${card.phaseLabel}`.toLowerCase().includes(query))
+    .filter((card) => !cardFavoriteOnly || cardUnlocks[card.id]?.favorite)
     .sort((a, b) => {
       const ua = cardUnlocks[a.id];
       const ub = cardUnlocks[b.id];
-      return (ub?.favorite - ua?.favorite) || (ub?.lastAt - ua?.lastAt);
+      if (Boolean(ua) !== Boolean(ub)) return ua ? -1 : 1;
+      if (ua && ub) return (ub.favorite - ua.favorite) || (ub.lastAt - ua.lastAt);
+      return 0;
     });
   cardGrid.innerHTML = '';
-  if (cardEmpty) cardEmpty.hidden = collected.length > 0;
+  if (cardEmpty) {
+    cardEmpty.hidden = filtered.length > 0;
+    cardEmpty.textContent = cardFavoriteOnly ? '还没有收藏的卡牌。' : '没有匹配的卡牌。';
+  }
   const totalCollected = getCollectedCards().length;
   if (cardProgressNum) cardProgressNum.textContent = `${totalCollected} / ${CARD_TOTAL}`;
   if (cardProgressBar) cardProgressBar.style.width = `${(totalCollected / CARD_TOTAL) * 100}%`;
   if (libraryCardCount) libraryCardCount.textContent = String(totalCollected);
-  for (const card of collected) {
+  if (cardSceneProgress) {
+    cardSceneProgress.innerHTML = '';
+    for (const scene of CARD_SCENES) {
+      const collected = CARD_CATALOG.filter((card) => card.sceneId === scene.id && cardUnlocks[card.id]).length;
+      const label = document.createElement('span');
+      label.textContent = `${scene.label} ${collected}/32`;
+      cardSceneProgress.appendChild(label);
+    }
+  }
+  for (const card of filtered) {
     const unlock = cardUnlocks[card.id];
     const tile = document.createElement('button');
     tile.type = 'button';
-    tile.className = 'card-tile';
-    tile.appendChild(cardFaceElement(card));
+    tile.className = `card-tile${unlock ? '' : ' is-locked'}`;
+    tile.appendChild(cardFaceElement(card, { locked: !unlock }));
     const meta = document.createElement('div');
     meta.className = 'card-tile-meta';
     const count = document.createElement('span');
-    count.textContent = `相遇 ${unlock?.count || 1} 次`;
+    count.textContent = unlock ? `相遇 ${unlock.count || 1} 次` : '未收集';
     const date = document.createElement('span');
     date.textContent = unlock?.lastAt ? new Date(unlock.lastAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }) : '';
     meta.append(count, date);
     tile.appendChild(meta);
-    tile.addEventListener('click', () => openCardDetail(card));
+    tile.addEventListener('click', () => {
+      if (!unlock) { showToast('这张卡还没有收集'); return; }
+      openCardDetail(card);
+    });
     cardGrid.appendChild(tile);
   }
 }
@@ -5891,6 +5922,12 @@ if (entryDeleteBtn) entryDeleteBtn.addEventListener('click', () => {
   updateProductUI();
   logUsage('entry_deleted', entry.id);
   showToast('已删除这条记录');
+});
+if (cardSearch) cardSearch.addEventListener('input', renderCardCollection);
+if (cardFavoriteFilter) cardFavoriteFilter.addEventListener('click', () => {
+  cardFavoriteOnly = !cardFavoriteOnly;
+  cardFavoriteFilter.classList.toggle('is-active', cardFavoriteOnly);
+  renderCardCollection();
 });
 if (cardFavoriteBtn) cardFavoriteBtn.addEventListener('click', () => {
   if (!currentDetailCard) return;

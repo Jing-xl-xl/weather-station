@@ -1959,3 +1959,16 @@ body.modal-open .mobile-weather-toggle { display: none !important; }
 .signed-card-download { background: rgba(255,248,234,.92); color: #2d3733; }
 .signed-card-done { background: transparent; color: #fff8ea; }
 @media (prefers-reduced-motion: reduce) { .signed-card-modal, .signed-card-panel { transition-duration: .01ms; } }
+.card-toolbar { display: flex; gap: 6px; margin: 0 0 9px; }
+.card-search { min-width: 0; flex: 1; border: 1px solid rgba(60,47,42,.14); background: rgba(255,255,255,.18); color: inherit; font: inherit; font-size: 10px; border-radius: 9px; padding: 7px 9px; outline: none; }
+.card-search:focus { border-color: rgba(61,124,119,.45); }
+.card-favorite-filter { flex: 0 0 auto; border: 1px solid rgba(60,47,42,.14); background: transparent; color: inherit; font: inherit; font-size: 9px; border-radius: 9px; padding: 7px 10px; cursor: pointer; }
+.card-favorite-filter.is-active { background: rgba(214,165,82,.18); border-color: rgba(214,165,82,.5); color: #8b612d; }
+.card-scene-progress { display: flex; gap: 5px; overflow-x: auto; padding: 0 0 8px; scrollbar-width: none; }
+.card-scene-progress::-webkit-scrollbar { display: none; }
+.card-scene-progress span { flex: 0 0 auto; font-size: 8px; opacity: .52; white-space: nowrap; }
+.card-face.is-locked { background: linear-gradient(155deg, #c8c1b2, #9d9a8e 55%, #6f7770) !important; }
+.card-face.is-locked .card-face-content { opacity: .48; }
+.card-face.is-locked .card-face-title { font-size: 14px; }
+.card-tile.is-locked { cursor: default; }
+.card-tile.is-locked .card-tile-meta { opacity: .38; }
