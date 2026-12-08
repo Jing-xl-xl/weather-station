@@ -1992,3 +1992,62 @@ body.modal-open .mobile-weather-toggle { display: none !important; }
 .scene-option:disabled .scene-option-name {
   color: rgba(60, 47, 42, .38);
 }
+/* Compact report */
+.report-compact-hero { padding: 4px 0 14px; border-bottom: 1px solid rgba(60,47,42,.12); }
+.report-hero-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.report-hero-line h2 { margin: 5px 0 0; font-family: "Songti SC", serif; font-size: 26px; font-weight: 400; letter-spacing: .02em; }
+.report-hero-note { font-size: 8px; opacity: .45; }
+.report-metrics { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; font-size: 9px; opacity: .62; }
+.report-metrics b { font-family: "Songti SC", serif; font-size: 17px; font-weight: 400; opacity: 1; margin-right: 2px; }
+.report-visual-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 10px; margin-top: 12px; }
+.report-chart-card { border: 1px solid rgba(60,47,42,.11); border-radius: 12px; padding: 12px; background: rgba(255,255,255,.16); min-width: 0; animation: report-rise .42s cubic-bezier(.22,1,.36,1) both; }
+.report-chart-card header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.report-chart-card header span { font-size: 10px; letter-spacing: .08em; }
+.report-chart-card header small { font-size: 7px; letter-spacing: .12em; opacity: .38; }
+.report-radar-svg { display: block; width: 100%; max-width: 310px; height: auto; margin: 0 auto; overflow: visible; }
+.report-radar-label { font-size: 11px; fill: #3c2f2a; opacity: .72; font-family: "PingFang SC", "Noto Sans SC", sans-serif; }
+.report-radar-value { font-size: 8px; fill: #c58f39; font-family: "PingFang SC", "Noto Sans SC", sans-serif; }
+.report-radar-shape { transform-origin: 150px 150px; animation: radar-in .7s cubic-bezier(.22,1,.36,1) both; }
+.report-donut-card { display: flex; flex-direction: column; }
+.report-donut-wrap { display: flex; justify-content: center; padding: 2px 0 4px; }
+.report-donut-svg { width: 132px; height: 132px; overflow: visible; }
+.report-donut-segment { animation: donut-in .65s ease both; }
+.report-donut-total { font-family: "Songti SC", serif; font-size: 22px; fill: #3c2f2a; }
+.report-donut-caption { font-size: 7px; fill: rgba(60,47,42,.5); letter-spacing: .08em; }
+.report-donut-legend { display: flex; flex-wrap: wrap; gap: 5px 9px; font-size: 8px; opacity: .62; margin-top: 2px; }
+.report-donut-legend span { display: flex; align-items: center; gap: 4px; }
+.report-donut-legend i { width: 5px; height: 5px; border-radius: 50%; display: block; }
+.report-donut-legend b { font-weight: 400; opacity: .7; }
+.report-emotion-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.report-emotion-chip { border: 1px solid rgba(60,47,42,.12); border-radius: 99px; padding: 4px 7px; font-size: 8px; opacity: .65; }
+.report-emotion-chip b { font-weight: 400; color: #a97535; margin-left: 2px; }
+.report-trend-card { margin-top: 10px; animation-delay: .08s; }
+.report-line-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.report-line-axis, .report-line-label { font-size: 8px; fill: rgba(60,47,42,.42); font-family: "PingFang SC", sans-serif; }
+.report-line-path { stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: line-in .85s cubic-bezier(.22,1,.36,1) .12s forwards; }
+.report-line-svg circle { animation: dot-in .3s ease both; }
+.report-summary-card { border: 1px solid rgba(60,47,42,.11); border-radius: 12px; padding: 13px; margin-top: 10px; background: rgba(255,255,255,.13); animation: report-rise .42s cubic-bezier(.22,1,.36,1) .12s both; }
+.report-summary-card header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 7px; }
+.report-summary-card header span { font-size: 10px; letter-spacing: .08em; }
+.report-summary-card header small { font-size: 7px; letter-spacing: .12em; opacity: .38; }
+.report-summary-text { margin: 0; font-family: "Songti SC", serif; font-size: 12px; line-height: 1.85; color: #3d5e57; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.report-summary-card.is-expanded .report-summary-text { display: block; overflow: visible; }
+.report-summary-toggle { appearance: none; border: 0; background: transparent; color: #a97535; font: inherit; font-size: 8px; padding: 7px 0 0; cursor: pointer; }
+.report-summary-closing { margin: 9px 0 0; font-family: "Songti SC", serif; font-size: 12px; line-height: 1.8; color: #3d5e57; }
+.report-footnote { border-top: 1px solid rgba(60,47,42,.09); margin-top: 10px; padding-top: 8px; font-size: 8px; opacity: .48; line-height: 1.6; }
+.report-empty { border: 1px dashed rgba(60,47,42,.16); border-radius: 12px; padding: 24px 16px; text-align: center; }
+.report-empty .report-cover-title { color: #3c2f2a; }
+.report-empty .report-cover-sub { color: #3c2f2a; opacity: .55; }
+@keyframes report-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes radar-in { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: scale(1); } }
+@keyframes donut-in { from { stroke-dasharray: 0 276.46; } }
+@keyframes line-in { to { stroke-dashoffset: 0; } }
+@keyframes dot-in { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: scale(1); } }
+@media (max-width: 640px) {
+  .report-visual-grid { grid-template-columns: 1fr; }
+  .report-hero-line h2 { font-size: 22px; }
+  .report-radar-svg { max-width: 260px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .report-chart-card, .report-summary-card, .report-radar-shape, .report-donut-segment, .report-line-path, .report-line-svg circle { animation-duration: .01ms !important; animation-delay: 0ms !important; }
+}
