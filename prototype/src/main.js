@@ -3601,6 +3601,7 @@ const cardGrid = document.querySelector('#card-grid');
 const cardSearch = document.querySelector('#card-search');
 const cardFavoriteFilter = document.querySelector('#card-favorite-filter');
 const cardSceneProgress = document.querySelector('#card-scene-progress');
+const cardSort = document.querySelector('#card-sort');
 const cardEmpty = document.querySelector('#card-empty');
 const cardProgressNum = document.querySelector('#card-progress-num');
 const cardProgressBar = document.querySelector('#card-progress-bar');
@@ -3682,6 +3683,7 @@ let currentDetailCard = null;
 let cardSceneFilter = 'all';
 let cardWeatherFilter = 'all';
 let cardFavoriteOnly = false;
+let cardSortMode = 'default';
 let reportPeriod = 'week';
 let reportAnchor = new Date();
 let reportNarrative = null;
@@ -4035,6 +4037,12 @@ function renderAIResult(ai, applyWeather = true) {
     renderWeatherControls();
     const suggestedScene = sceneForMood(ai, moodTextEl ? moodTextEl.value : '');
     if (suggestedScene && suggestedScene !== state.scene) switchScene(suggestedScene);
+    const match = document.createElement('div');
+    match.className = 'ai-match';
+    const matchName = document.createElement('b');
+    matchName.textContent = `${SCENES[suggestedScene || state.scene]?.label || '云台'} · ${VARIANTS[weather]?.label || '天气'}`;
+    match.append('AI 已匹配：', matchName, Object.assign(document.createElement('span'), { textContent: '保存记录即确认' }));
+    aiResultEl.appendChild(match);
   }
 }
 function scheduleAutoAnalyze() {
@@ -4621,6 +4629,9 @@ function renderCardCollection() {
     .sort((a, b) => {
       const ua = cardUnlocks[a.id];
       const ub = cardUnlocks[b.id];
+      if (cardSortMode === 'recent') return (ub?.lastAt || 0) - (ua?.lastAt || 0);
+      if (cardSortMode === 'oldest') return (ua?.firstAt || Infinity) - (ub?.firstAt || Infinity);
+      if (cardSortMode === 'favorite') return (Boolean(ub?.favorite) - Boolean(ua?.favorite)) || ((ub?.lastAt || 0) - (ua?.lastAt || 0));
       if (Boolean(ua) !== Boolean(ub)) return ua ? -1 : 1;
       if (ua && ub) return (ub.favorite - ua.favorite) || (ub.lastAt - ua.lastAt);
       return 0;
@@ -4643,9 +4654,10 @@ function renderCardCollection() {
       cardSceneProgress.appendChild(label);
     }
   }
-  for (const card of filtered) {
+  filtered.forEach((card, index) => {
     const unlock = cardUnlocks[card.id];
     const tile = document.createElement('button');
+    tile.style.animationDelay = `${Math.min(index * 6, 180)}ms`;
     tile.type = 'button';
     tile.className = `card-tile${unlock ? '' : ' is-locked'}`;
     tile.appendChild(cardFaceElement(card, { locked: !unlock }));
@@ -4662,7 +4674,7 @@ function renderCardCollection() {
       openCardDetail(card);
     });
     cardGrid.appendChild(tile);
-  }
+  });
 }
 function renderArchiveFilters() {
   if (!archiveFilters) return;
@@ -5924,6 +5936,7 @@ if (entryDeleteBtn) entryDeleteBtn.addEventListener('click', () => {
   showToast('已删除这条记录');
 });
 if (cardSearch) cardSearch.addEventListener('input', renderCardCollection);
+if (cardSort) cardSort.addEventListener('change', () => { cardSortMode = cardSort.value; renderCardCollection(); });
 if (cardFavoriteFilter) cardFavoriteFilter.addEventListener('click', () => {
   cardFavoriteOnly = !cardFavoriteOnly;
   cardFavoriteFilter.classList.toggle('is-active', cardFavoriteOnly);
@@ -5936,6 +5949,9 @@ if (cardFavoriteBtn) cardFavoriteBtn.addEventListener('click', () => {
   unlock.favorite = !unlock.favorite;
   saveCardUnlocks();
   cardFavoriteBtn.textContent = unlock.favorite ? '★ 已收藏' : '收藏';
+  cardFavoriteBtn.classList.remove('is-popping');
+  void cardFavoriteBtn.offsetWidth;
+  cardFavoriteBtn.classList.add('is-popping');
   renderCardCollection();
 });
 if (cardExportBtn) cardExportBtn.addEventListener('click', () => {
