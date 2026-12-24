@@ -43,7 +43,7 @@
       <div class="intro-inner">
         <div class="intro-mark">天气台</div>
         <div class="intro-line"></div>
-        <div class="intro-sub">WEATHER STATION / MOOD OBSERVATORY</div>
+        <div class="intro-sub">WEATHER STATION</div>
         <div class="intro-question">今天，你是什么天气？</div>
         <button class="intro-start" id="intro-start" type="button">进入天气台<span>→</span></button>
       </div>
@@ -56,7 +56,7 @@
     </div>
     <div class="hud">
       <div class="hud-left">
-        <div class="eyebrow">WEATHER STATION / <span id="today-date">—</span></div>
+        <div class="eyebrow">今日 · <span id="today-date">—</span></div>
         <div class="title-row">
           <h1>天气台</h1>
           <div class="scene-picker" id="scene-picker">
@@ -65,12 +65,12 @@
                 <svg viewBox="0 0 24 24"><path d="M3 17h18M6 17V10h6V7h4v3h2v7M8 10l2-2M5 20h14"/></svg>
               </span>
               <span id="scene-current-label">云台</span>
-              <span class="scene-caret" aria-hidden="true">⌄</span>
+              <span class="scene-caret" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
             </button>
             <div class="scene-menu" id="scene-menu" role="menu">
               <div class="scene-menu-head">
                 <span>切换观测站</span>
-                <button id="scene-menu-close" type="button" aria-label="关闭">×</button>
+                <button id="scene-menu-close" type="button" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
               </div>
               <button class="scene-option is-active" data-scene="cloud" type="button" role="menuitem">
                 <span class="scene-icon"><svg viewBox="0 0 24 24"><path d="M3 17h18M6 17V10h6V7h4v3h2v7M8 10l2-2M5 20h14"/></svg></span>
@@ -100,13 +100,13 @@
         <div class="time-picker" id="time-picker">
           <button class="time-pill" id="time-pill" type="button" aria-expanded="false" aria-label="调整观测时间" aria-controls="time-popover">
             <span class="time-icon" id="time-icon" aria-hidden="true">☀</span>
-            <span id="time-label">DAY · 14:32</span>
-            <span class="time-mode" id="time-mode">AUTO</span>
+            <span id="time-label">日 · 14:32</span>
+            <span class="time-mode" id="time-mode">自动</span>
           </button>
           <div class="time-popover" id="time-popover">
             <div class="time-popover-head">
               <span>观测时间</span>
-              <b id="time-popover-label">DAY · 14:32</b>
+              <b id="time-popover-label">日 · 14:32</b>
             </div>
             <input class="time-range" id="time-range" type="range" min="0" max="1439" step="5" value="840" aria-label="观测时间">
             <div class="time-presets">
@@ -115,7 +115,7 @@
               <button type="button" data-time="1080">暮</button>
               <button type="button" data-time="1320">夜</button>
             </div>
-            <button class="time-auto-btn" id="time-auto" type="button">回到 AUTO · 跟随本地时间</button>
+            <button class="time-auto-btn" id="time-auto" type="button">回到自动 · 跟随本地时间</button>
           </div>
         </div>
       </div>
@@ -137,10 +137,10 @@
       <div class="sheet-handle" aria-hidden="true"></div>
       <header class="sheet-head">
         <div>
-          <div class="sheet-kicker">MOOD LOG</div>
+          <div class="sheet-kicker">记录今天</div>
           <h2 id="sheet-title">给今天留一场天气</h2>
         </div>
-        <button class="sheet-close" id="sheet-close" type="button" aria-label="关闭">×</button>
+        <button class="sheet-close" id="sheet-close" type="button" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </header>
       <div class="sheet-date-row">
         <input class="mood-date-input" id="mood-date" type="date" aria-label="记录日期">
@@ -169,10 +169,10 @@
     <aside class="archive-drawer" id="archive-drawer" role="dialog" aria-modal="true" aria-labelledby="archive-title" aria-hidden="true" inert>
       <header class="archive-head">
         <div>
-          <div class="sheet-kicker">WEATHER MEMORY</div>
+          <div class="sheet-kicker">记忆库</div>
           <h2 id="archive-title">记忆库</h2>
         </div>
-        <button class="sheet-close" id="archive-close" type="button" aria-label="关闭">×</button>
+        <button class="sheet-close" id="archive-close" type="button" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </header>
       <nav class="library-tabs" aria-label="记忆库">
         <button class="library-tab is-active" data-library="diary" type="button">日记</button>
@@ -181,7 +181,7 @@
       </nav>
       <section class="library-panel" id="library-diary">
         <div class="library-toolbar">
-          <button class="library-action" id="backfill-btn" type="button">＋ 补记</button>
+          <button class="library-action" id="backfill-btn" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> 补记</button>
           <input class="library-search" id="archive-search" type="search" placeholder="搜索文字 / 备注 / 标签" aria-label="搜索记录" autocomplete="off">
         </div>
         <div class="archive-filters" id="archive-filters"></div>
@@ -220,9 +220,9 @@
             <button data-period="year" type="button">年</button>
           </div>
           <div class="report-nav">
-            <button id="report-prev" type="button" aria-label="上一期">←</button>
+            <button id="report-prev" type="button" aria-label="上一期"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
             <span id="report-range">—</span>
-            <button id="report-next" type="button" aria-label="下一期">→</button>
+            <button id="report-next" type="button" aria-label="下一期"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
           </div>
         </div>
         <div class="report-content" id="report-content"></div>
@@ -236,10 +236,10 @@
       <div class="entry-detail-card">
         <header class="entry-detail-head">
           <div>
-            <div class="sheet-kicker">MEMORY</div>
+            <div class="sheet-kicker">记录</div>
             <h2 id="entry-detail-date">—</h2>
           </div>
-          <button class="sheet-close" id="entry-detail-close" type="button" aria-label="关闭">×</button>
+          <button class="sheet-close" id="entry-detail-close" type="button" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </header>
         <div class="entry-detail-meta" id="entry-detail-meta"></div>
         <div class="entry-detail-note" id="entry-detail-note"></div>
@@ -257,7 +257,7 @@
     <section class="signed-card-modal" id="signed-card-modal" role="dialog" aria-modal="true" aria-label="天气签牌" aria-hidden="true" inert>
       <div class="signed-card-backdrop" id="signed-card-backdrop"></div>
       <div class="signed-card-panel">
-        <button class="signed-card-close" id="signed-card-close" type="button" aria-label="关闭">×</button>
+        <button class="signed-card-close" id="signed-card-close" type="button" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         <img class="signed-card-image" id="signed-card-image" alt="天气台签牌">
         <div class="signed-card-actions">
           <button class="signed-card-download" id="signed-card-download" type="button">保存签牌</button>
@@ -269,10 +269,10 @@
       <div class="entry-detail-card">
         <header class="entry-detail-head">
           <div>
-            <div class="sheet-kicker">CARD COLLECTION</div>
+            <div class="sheet-kicker">卡册</div>
             <h2 id="card-detail-title">—</h2>
           </div>
-          <button class="sheet-close" id="card-detail-close" type="button" aria-label="关闭">×</button>
+          <button class="sheet-close" id="card-detail-close" type="button" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </header>
         <div class="entry-detail-card-preview" id="card-detail-preview"></div>
         <div class="entry-detail-meta" id="card-detail-meta"></div>
@@ -286,18 +286,17 @@
     <aside class="settings-drawer" id="settings-drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true" inert>
       <header class="archive-head">
         <div>
-          <div class="sheet-kicker">LOCAL AI SETUP</div>
-          <h2 id="settings-title">AI 接入</h2>
+          <h2 id="settings-title">分析设置</h2>
         </div>
-        <button class="sheet-close" id="settings-close" type="button" aria-label="关闭">×</button>
+        <button class="sheet-close" id="settings-close" type="button" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </header>
       <p class="settings-note">只需两步：填写 DeepSeek API Key，选择模型，点击连接。Key 会加密保存在本机；启用远程 AI 时，当次文字会发送给 DeepSeek。请使用单独的有限额 Key，不要使用主账号高权限 Key。</p>
       <label class="settings-field">
-        <span>DEEPSEEK API KEY</span>
+        <span>API Key</span>
         <input id="ai-key-input" type="password" placeholder="sk-..." autocomplete="new-password" spellcheck="false">
       </label>
       <label class="settings-field">
-        <span>MODEL</span>
+        <span>模型</span>
         <select id="ai-model-input">
           <option value="deepseek-chat">DeepSeek Chat</option>
           <option value="deepseek-reasoner">DeepSeek Reasoner</option>
@@ -340,8 +339,8 @@
     </aside>
     <div class="module-tray" id="module-tray" hidden>
       <div class="tray-head">
-        <span id="tray-title">TOWER</span>
-        <button class="tray-close" type="button" aria-label="Close">×</button>
+        <span id="tray-title">布置</span>
+        <button class="tray-close" type="button" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="tray-options" id="tray-options"></div>
     </div>
@@ -353,32 +352,32 @@
     <aside class="home-panel" id="weather-panel" hidden>
       <header class="home-panel-head">
         <span>调整天气</span>
-        <button class="home-panel-close" type="button" aria-label="关闭">×</button>
+        <button class="home-panel-close" type="button" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </header>
-      <div class="tag">HAPPY · TEAL / PEACH</div>
+      <div class="tag">晴 · 青绿 / 蜜桃</div>
       <div class="weather-control">
         <div class="weather-presets">
-          <a class="variant-link" data-variant="classic" href="?variant=classic">SUNNY</a>
-          <a class="variant-link" data-variant="cloudy" href="?variant=cloudy">CLOUDY</a>
-          <a class="variant-link" data-variant="overcast" href="?variant=overcast">OVERCAST</a>
-          <a class="variant-link" data-variant="rain" href="?variant=rain">RAIN</a>
-          <a class="variant-link" data-variant="storm" href="?variant=storm">STORM</a>
-          <a class="variant-link" data-variant="fog" href="?variant=fog">FOG</a>
-          <a class="variant-link" data-variant="snow" href="?variant=snow">SNOW</a>
-          <a class="variant-link" data-variant="wind" href="?variant=wind">WIND</a>
+          <a class="variant-link" data-variant="classic" href="?variant=classic">晴</a>
+          <a class="variant-link" data-variant="cloudy" href="?variant=cloudy">多云</a>
+          <a class="variant-link" data-variant="overcast" href="?variant=overcast">阴</a>
+          <a class="variant-link" data-variant="rain" href="?variant=rain">雨</a>
+          <a class="variant-link" data-variant="storm" href="?variant=storm">雷雨</a>
+          <a class="variant-link" data-variant="fog" href="?variant=fog">雾</a>
+          <a class="variant-link" data-variant="snow" href="?variant=snow">雪</a>
+          <a class="variant-link" data-variant="wind" href="?variant=wind">风</a>
         </div>
         <div class="weather-meter">
           <div class="weather-meter-head">
-            <span id="weather-state">STABLE</span>
-            <span id="weather-progress-label">STABLE</span>
+            <span id="weather-state">稳定</span>
+            <span id="weather-progress-label">稳定</span>
           </div>
           <div class="weather-progress"><i id="weather-progress-bar"></i></div>
           <div class="weather-controls" id="weather-controls"></div>
           <div class="weather-meter-foot">
-            <span>CONTROLS</span>
+            <span>微调</span>
             <div class="weather-actions">
-              <button class="weather-auto weather-strike" type="button" title="Trigger lightning">STRIKE</button>
-              <button class="weather-auto weather-auto-toggle" type="button" aria-pressed="false">AUTO</button>
+              <button class="weather-auto weather-strike" type="button" title="触发闪电">闪电</button>
+              <button class="weather-auto weather-auto-toggle" type="button" aria-pressed="false">自动</button>
             </div>
           </div>
         </div>
@@ -387,24 +386,24 @@
     <aside class="home-panel" id="decor-panel" hidden>
       <header class="home-panel-head">
         <span>布置场景</span>
-        <button class="home-panel-close" type="button" aria-label="关闭">×</button>
+        <button class="home-panel-close" type="button" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </header>
       <button class="add-btn" type="button">+ ADD</button>
       <div class="add-tray" hidden>
-        <button type="button" data-add="tree">TREE</button>
-        <button type="button" data-add="cactus">CACTUS</button>
-        <button type="button" data-add="rock">ROCK</button>
+        <button type="button" data-add="tree">树</button>
+        <button type="button" data-add="cactus">仙人掌</button>
+        <button type="button" data-add="rock">石头</button>
       </div>
       <div class="scene-module-tray" id="scene-module-tray" hidden></div>
     </aside>
     <aside class="home-panel" id="more-panel" hidden>
       <header class="home-panel-head">
         <span>更多</span>
-        <button class="home-panel-close" type="button" aria-label="关闭">×</button>
+        <button class="home-panel-close" type="button" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </header>
       <button class="settings-btn" id="settings-btn" type="button" title="分析设置">分析设置</button>
-      <button class="sound-btn" type="button" aria-pressed="true">♪ ON</button>
-      <button class="rotate-btn" type="button" title="Reset view">⌂ RESET</button>
+      <button class="sound-btn" type="button" aria-pressed="true"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7"/></svg> 开</button>
+      <button class="rotate-btn" type="button" title="重置视角"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg> 复位</button>
       <div class="hint">拖拽旋转 / 滚轮缩放 / 点击模块</div>
       <div class="local-notice" id="local-notice" role="note" aria-live="polite" hidden>
         <div class="local-notice-copy">

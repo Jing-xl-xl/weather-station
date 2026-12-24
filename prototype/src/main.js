@@ -8,12 +8,29 @@ import { CARD_CATALOG, CARD_MAP, CARD_SCENES, CARD_WEATHERS, CARD_PHASES, CARD_T
 import { persistSnapshot, hydratePrimaryData, requestPersistentStorage, currentSnapshot, saveCurrentView, loadCurrentView, viewFromEntry, editIdentityUnchanged, KEYS as STORAGE_KEYS } from './storage.js';
 
 const IS_DEMO = new URLSearchParams(location.search).has('demo');
+
+// T8: one consistent line-icon set (1.8 stroke, round joins, 24 grid).
+const UI_ICONS = {
+  close: 'M6 6l12 12M18 6L6 18',
+  'chevron-down': 'M6 9l6 6 6-6',
+  'chevron-left': 'M15 6l-6 6 6 6',
+  'chevron-right': 'M9 6l6 6-6 6',
+  home: 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z',
+  volume: 'M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7',
+  star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z',
+  plus: 'M12 5v14M5 12h14',
+};
+function uiIcon(name) {
+  const d = UI_ICONS[name] || UI_ICONS.close;
+  return `<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+}
+
 const app = document.querySelector('#app');
 // ---------- Variants ----------
 const VARIANTS = {
   classic: {
-    label: 'SUNNY',
-    hudTag: 'SUNNY · TEAL / PEACH',
+    label: '晴',
+    hudTag: '晴 · 青绿 / 蜜桃',
     colors: {
       cream: '#f8ecda', cream2: '#f2dfc6', sand: '#e9cdb1', peach: '#e8b296',
       coral: '#cf7464', mint: '#cfe4d7', sage: '#8fb8a6', teal: '#3d7c77',
@@ -25,8 +42,8 @@ const VARIANTS = {
     sun: true, rain: false, snow: false, fogWeather: false, storm: false, garden: false,
   },
   garden: {
-    label: 'GARDEN',
-    hudTag: 'GARDEN · SAGE / CREAM',
+    label: '花园',
+    hudTag: '花园 · 鼠尾草 / 奶油',
     colors: {
       cream: '#f7edd7', cream2: '#ecdfc2', sand: '#dcc8a6', peach: '#e6b9a0',
       coral: '#c97a66', mint: '#c3dfc9', sage: '#7fab8f', teal: '#3b7a6e',
@@ -38,8 +55,8 @@ const VARIANTS = {
     sun: true, rain: false, snow: false, fogWeather: false, storm: false, garden: true,
   },
   rain: {
-    label: 'RAIN',
-    hudTag: 'RAIN · BLUE / AMBER',
+    label: '雨',
+    hudTag: '雨 · 蓝 / 琥珀',
     colors: {
       cream: '#d8c9b6', cream2: '#c2b29f', sand: '#a99682', peach: '#b78d78',
       coral: '#b85f55', mint: '#9cbcb2', sage: '#6f9486', teal: '#3f6f70',
@@ -51,8 +68,8 @@ const VARIANTS = {
     sun: false, rain: true, snow: false, fogWeather: false, storm: false, garden: false,
   },
   fog: {
-    label: 'FOG',
-    hudTag: 'FOG · MIST / SLATE',
+    label: '雾',
+    hudTag: '雾 · 薄雾 / 石板',
     colors: {
       cream: '#d9d4c4', cream2: '#c8c2b2', sand: '#b8b09c', peach: '#c2a692',
       coral: '#b9786a', mint: '#c2d0c6', sage: '#8fa39a', teal: '#5f7f7b',
@@ -64,8 +81,8 @@ const VARIANTS = {
     sun: false, rain: false, snow: false, fogWeather: true, storm: false, garden: false,
   },
   snow: {
-    label: 'SNOW',
-    hudTag: 'SNOW · ICE / CREAM',
+    label: '雪',
+    hudTag: '雪 · 冰蓝 / 奶油',
     colors: {
       cream: '#e6e3d8', cream2: '#d2d0c4', sand: '#bcc0b8', peach: '#c9b7a8',
       coral: '#b96e63', mint: '#d5e4e6', sage: '#8fb0ad', teal: '#577f82',
@@ -77,8 +94,8 @@ const VARIANTS = {
     sun: false, rain: false, snow: true, fogWeather: false, storm: false, garden: false,
   },
   cloudy: {
-    label: 'CLOUDY',
-    hudTag: 'CLOUDY · SOFT / CREAM',
+    label: '多云',
+    hudTag: '多云 · 柔和 / 奶油',
     colors: {
       cream: '#f3ead9', cream2: '#e4d8c3', sand: '#cfc0a7', peach: '#d8b39e',
       coral: '#c57b68', mint: '#c7d8ce', sage: '#88a69a', teal: '#4d7775',
@@ -90,8 +107,8 @@ const VARIANTS = {
     sun: false, rain: false, snow: false, fogWeather: false, storm: false, garden: false,
   },
   overcast: {
-    label: 'OVERCAST',
-    hudTag: 'OVERCAST · STONE / SAGE',
+    label: '阴',
+    hudTag: '阴 · 石色 / 鼠尾草',
     colors: {
       cream: '#d5cfc2', cream2: '#bfb8aa', sand: '#aaa397', peach: '#b69b8c',
       coral: '#a86c60', mint: '#b3c3b8', sage: '#7f958b', teal: '#527373',
@@ -103,8 +120,8 @@ const VARIANTS = {
     sun: false, rain: false, snow: false, fogWeather: false, storm: false, garden: false,
   },
   wind: {
-    label: 'WIND',
-    hudTag: 'WIND · SAGE / CREAM',
+    label: '风',
+    hudTag: '风 · 鼠尾草 / 奶油',
     colors: {
       cream: '#f2ead8', cream2: '#dfd0b6', sand: '#c8b596', peach: '#d8ae94',
       coral: '#c17a64', mint: '#c3d9cc', sage: '#82a89a', teal: '#456f6d',
@@ -116,8 +133,8 @@ const VARIANTS = {
     sun: true, rain: false, snow: false, fogWeather: false, storm: false, garden: false,
   },
   storm: {
-    label: 'STORM',
-    hudTag: 'STORM · NIGHT / AMBER',
+    label: '雷雨',
+    hudTag: '雷雨 · 夜色 / 琥珀',
     colors: {
       cream: '#b9b2a4', cream2: '#a49d90', sand: '#8f887b', peach: '#9f7f70',
       coral: '#a85b52', mint: '#8aa8a4', sage: '#5f7f78', teal: '#3d6467',
@@ -131,10 +148,10 @@ const VARIANTS = {
 };
 const WEATHER_IDS = ['classic', 'cloudy', 'overcast', 'rain', 'storm', 'fog', 'snow', 'wind'];
 const TIME_PHASES = {
-  dawn: { label: '晨', en: 'DAWN' },
-  day: { label: '日', en: 'DAY' },
-  dusk: { label: '暮', en: 'DUSK' },
-  night: { label: '夜', en: 'NIGHT' },
+  dawn: { label: '晨' },
+  day: { label: '日' },
+  dusk: { label: '暮' },
+  night: { label: '夜' },
 };
 function localMinutes(date = new Date()) {
   return date.getHours() * 60 + date.getMinutes();
@@ -221,46 +238,46 @@ const WEATHER_LIGHTS = {
 };
 const WEATHER_CONTROLS = {
   classic: [
-    { id: 'sun', label: 'SUN', value: 0.72 },
-    { id: 'haze', label: 'HAZE', value: 0.28 },
+    { id: 'sun', label: '阳光', value: 0.72 },
+    { id: 'haze', label: '雾霭', value: 0.28 },
   ],
   garden: [
-    { id: 'bloom', label: 'BLOOM', value: 0.65 },
-    { id: 'wind', label: 'WIND', value: 0.25 },
+    { id: 'bloom', label: '花开', value: 0.65 },
+    { id: 'wind', label: '风力', value: 0.25 },
   ],
   cloudy: [
-    { id: 'cloud', label: 'CLOUD', value: 0.58 },
-    { id: 'soft', label: 'SOFT', value: 0.52 },
+    { id: 'cloud', label: '云量', value: 0.58 },
+    { id: 'soft', label: '柔和', value: 0.52 },
   ],
   overcast: [
-    { id: 'gloom', label: 'GLOOM', value: 0.64 },
-    { id: 'haze', label: 'HAZE', value: 0.42 },
+    { id: 'gloom', label: '阴郁', value: 0.64 },
+    { id: 'haze', label: '雾霭', value: 0.42 },
   ],
   wind: [
-    { id: 'wind', label: 'WIND', value: 0.62 },
-    { id: 'gust', label: 'GUST', value: 0.45 },
+    { id: 'wind', label: '风力', value: 0.62 },
+    { id: 'gust', label: '阵风', value: 0.45 },
   ],
   rain: [
-    { id: 'rain', label: 'RAIN', value: 0.82 },
-    { id: 'wet', label: 'WET', value: 0.72 },
-    { id: 'wind', label: 'WIND', value: 0.28 },
-    { id: 'mist', label: 'MIST', value: 0.32 },
+    { id: 'rain', label: '雨量', value: 0.82 },
+    { id: 'wet', label: '湿度', value: 0.72 },
+    { id: 'wind', label: '风力', value: 0.28 },
+    { id: 'mist', label: '水汽', value: 0.32 },
   ],
   fog: [
-    { id: 'density', label: 'DENSITY', value: 0.72 },
-    { id: 'height', label: 'HEIGHT', value: 0.48 },
-    { id: 'drift', label: 'DRIFT', value: 0.28 },
+    { id: 'density', label: '浓度', value: 0.72 },
+    { id: 'height', label: '高度', value: 0.48 },
+    { id: 'drift', label: '漂移', value: 0.28 },
   ],
   snow: [
-    { id: 'snow', label: 'SNOW', value: 0.84 },
-    { id: 'accum', label: 'ACCUM', value: 0.78 },
-    { id: 'wind', label: 'WIND', value: 0.22 },
+    { id: 'snow', label: '雪量', value: 0.84 },
+    { id: 'accum', label: '积雪', value: 0.78 },
+    { id: 'wind', label: '风力', value: 0.22 },
   ],
   storm: [
-    { id: 'rain', label: 'RAIN', value: 0.9 },
-    { id: 'wind', label: 'WIND', value: 0.62 },
-    { id: 'lightning', label: 'LIGHTNING', value: 0.66 },
-    { id: 'thunder', label: 'THUNDER', value: 0.7 },
+    { id: 'rain', label: '雨量', value: 0.9 },
+    { id: 'wind', label: '风力', value: 0.62 },
+    { id: 'lightning', label: '闪电', value: 0.66 },
+    { id: 'thunder', label: '雷声', value: 0.7 },
   ],
 };
 const weatherValues = {};
@@ -338,11 +355,11 @@ function updateWeatherUI() {
   const label = VARIANTS[state.weather].label;
   weatherStateEl.textContent = label;
   if (weatherProgressBar) weatherProgressBar.style.width = `${weatherBlend ? Math.round(weatherBlend.t * 100) : 100}%`;
-  if (weatherProgressLabel) weatherProgressLabel.textContent = weatherBlend ? `${Math.round(weatherBlend.t * 100)}%` : 'STABLE';
+  if (weatherProgressLabel) weatherProgressLabel.textContent = weatherBlend ? `${Math.round(weatherBlend.t * 100)}%` : '稳定';
   if (weatherStrikeBtn) weatherStrikeBtn.classList.toggle('is-hidden', state.weather !== 'storm');
   if (renderedControlWeather !== state.weather) renderWeatherControls();
   if (weatherAutoBtn) {
-    weatherAutoBtn.textContent = autoWeather ? 'AUTO ON' : 'AUTO OFF';
+    weatherAutoBtn.textContent = autoWeather ? '自动开' : '自动关';
     weatherAutoBtn.classList.toggle('is-on', autoWeather);
     weatherAutoBtn.setAttribute('aria-pressed', String(autoWeather));
   }
@@ -1736,9 +1753,9 @@ function hideTrayElement(el) {
 }
 
 const MODULE_TRAY = {
-  tower: { title: "TOWER", options: [["dome", "DOME"], ["spire", "SPIRE"]], actions: [["WINDOWS", () => toggleTowerWindows()]] },
-  gate: { title: "GATE", options: [["single", "SINGLE"], ["arcade", "ARCADE"]], actions: [["PORTAL", () => { playPortal(); sfxPortal(); }]] },
-  bridge: { title: "BRIDGE", options: [["arch", "ARCH"], ["flat", "FLAT"]], actions: [] },
+  tower: { title: "塔楼", options: [["dome", "圆顶"], ["spire", "尖顶"]], actions: [["窗灯", () => toggleTowerWindows()]] },
+  gate: { title: "院门", options: [["single", "单门"], ["arcade", "拱廊"]], actions: [["传送门", () => { playPortal(); sfxPortal(); }]] },
+  bridge: { title: "桥", options: [["arch", "拱桥"], ["flat", "平桥"]], actions: [] },
 };
 const trayEl = document.querySelector("#module-tray");
 const trayTitle = document.querySelector("#tray-title");
@@ -2825,9 +2842,9 @@ function timeLightBase() {
 }
 function applyTimeUI() {
   const phase = timeState.phase;
-  const en = TIME_PHASES[phase].en;
+  const zh = TIME_PHASES[phase].label;
   const icon = phase === 'night' ? '☾' : phase === 'dawn' ? '◐' : '☀';
-  const label = `${en} · ${formatClock(timeState.minutes)}`;
+  const label = `${zh} · ${formatClock(timeState.minutes)}`;
   const pillIcon = document.querySelector('#time-icon');
   const pillLabel = document.querySelector('#time-label');
   const modeLabel = document.querySelector('#time-mode');
@@ -2835,7 +2852,7 @@ function applyTimeUI() {
   const range = document.querySelector('#time-range');
   if (pillIcon) pillIcon.textContent = icon;
   if (pillLabel) pillLabel.textContent = label;
-  if (modeLabel) modeLabel.textContent = timeState.mode === 'auto' ? 'AUTO' : 'MANUAL';
+  if (modeLabel) modeLabel.textContent = timeState.mode === 'auto' ? '自动' : '手动';
   if (popoverLabel) popoverLabel.textContent = label;
   if (range) range.value = String(timeState.minutes);
   document.body.dataset.time = phase;
@@ -5072,7 +5089,7 @@ function entryTimeLabel(entry) {
   return new Date(entry.createdAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 }
 function entryWeatherLabel(entry) {
-  return `${SCENES[entry.sceneId]?.label || '云台'} · ${VARIANTS[entry.weather]?.label || 'SUNNY'} · ${TIME_PHASES[entry.timePhase]?.label || '日'}`;
+  return `${SCENES[entry.sceneId]?.label || '云台'} · ${VARIANTS[entry.weather]?.label || '晴'} · ${TIME_PHASES[entry.timePhase]?.label || '日'}`;
 }
 function cardFaceElement(card, { compact = false, full = false, locked = false } = {}) {
   const face = document.createElement('div');
@@ -5083,8 +5100,8 @@ function cardFaceElement(card, { compact = false, full = false, locked = false }
   if (locked) face.classList.add('is-locked');
   face.innerHTML = `
     <div class="card-face-content">
-      <div><div class="card-face-kicker">${card.subtitle}</div><div class="card-face-title">${card.title}</div></div>
-      <div class="card-face-sub">${locked ? 'NOT YET OBSERVED' : `WEATHER STATION · ${card.sceneLabel}`}</div>
+      <div><div class="card-face-kicker">${card.weatherZh} · ${card.phaseLabel}</div><div class="card-face-title">${card.title}</div></div>
+      <div class="card-face-sub">${locked ? 'NOT YET OBSERVED' : `天气台 · ${card.sceneLabel}`}</div>
     </div>`;
   if (locked) {
     const title = face.querySelector('.card-face-title');
@@ -5110,7 +5127,7 @@ function cardFaceElement(card, { compact = false, full = false, locked = false }
   if (!compact) {
     const mark = document.createElement('span');
     mark.className = 'card-favorite-mark';
-    mark.textContent = cardUnlocks[card.id]?.favorite ? '★' : '';
+    mark.innerHTML = cardUnlocks[card.id]?.favorite ? uiIcon('star') : '';
     if (mark.textContent) face.appendChild(mark);
   }
   return face;
@@ -5147,7 +5164,7 @@ function renderCardFilters() {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = `card-filter${cardWeatherFilter === weather.id ? ' is-active' : ''}`;
-      button.textContent = weather.label;
+      button.textContent = weather.zh || weather.label;
       button.addEventListener('click', () => { cardWeatherFilter = weather.id; renderCardCollection(); });
       cardWeatherFilters.appendChild(button);
     }
@@ -5286,14 +5303,14 @@ function renderArchive() {
       const body = document.createElement('span');
       const weather = document.createElement('span');
       weather.className = 'archive-entry-weather';
-      weather.textContent = `${VARIANTS[entry.weather]?.label || 'SUNNY'} · ${SCENES[entry.sceneId]?.label || '云台'} · ${TIME_PHASES[entry.timePhase]?.label || '日'}${entry.backfilled ? ' · 补记' : ''}`;
+      weather.textContent = `${VARIANTS[entry.weather]?.label || '晴'} · ${SCENES[entry.sceneId]?.label || '云台'} · ${TIME_PHASES[entry.timePhase]?.label || '日'}${entry.backfilled ? ' · 补记' : ''}`;
       const note = document.createElement('span');
       note.className = 'archive-entry-note';
       note.textContent = entry.note || entry.text || (entry.tags || []).map((tag) => `#${tag}`).join(' ') || '没有留下文字';
       body.append(weather, note);
       const arrow = document.createElement('span');
       arrow.className = 'archive-entry-icon';
-      arrow.textContent = '→';
+      arrow.innerHTML = uiIcon('chevron-right');
       row.append(time, body, arrow);
       row.addEventListener('click', () => openEntryDetail(entry, { opener: row }));
       group.appendChild(row);
@@ -5368,7 +5385,7 @@ function openCardDetail(card, options = {}) {
       const text = document.createElement('span');
       text.textContent = entry.note || entry.text || '没有留下文字';
       const arrow = document.createElement('span');
-      arrow.textContent = '→';
+      arrow.innerHTML = uiIcon('chevron-right');
       row.append(time, text, arrow);
       row.addEventListener('click', () => {
         // Return focus after the nested entry closes to the tile that opened card-detail.
@@ -5379,7 +5396,7 @@ function openCardDetail(card, options = {}) {
       cardDetailEntries.appendChild(row);
     }
   }
-  if (cardFavoriteBtn) cardFavoriteBtn.textContent = unlock.favorite ? '★ 已收藏' : '收藏';
+  if (cardFavoriteBtn) cardFavoriteBtn.innerHTML = unlock.favorite ? `${uiIcon('star')} 已收藏` : '收藏';
   cardDetail.classList.add('is-open');
   openModalLayer('card-detail', {
     opener: options.opener || document.activeElement,
@@ -5795,7 +5812,7 @@ function renderReport({ animate = false } = {}) {
   if (reportRangeEl) reportRangeEl.textContent = reportLabel(reportPeriod, range);
   reportPeriods.forEach((button) => button.classList.toggle('is-active', button.dataset.period === reportPeriod));
   if (!entries.length) {
-    reportContent.innerHTML = `<div class="report-empty"><div class="report-cover-kicker">WEATHER REPORT</div><div class="report-cover-title">${escapeHtml(reportLabel(reportPeriod, range))}</div><div class="report-cover-sub">这段时间还没有记录。下次打开时，天气还会在这里。</div></div>`;
+    reportContent.innerHTML = `<div class="report-empty"><div class="report-cover-kicker">天气报告</div><div class="report-cover-title">${escapeHtml(reportLabel(reportPeriod, range))}</div><div class="report-cover-sub">这段时间还没有记录。下次打开时，天气还会在这里。</div></div>`;
     return;
   }
   const topScene = stats.scene[0]?.[0];
@@ -5819,17 +5836,17 @@ function renderReport({ animate = false } = {}) {
   reportContent.innerHTML = `
     ${IS_DEMO ? '<div class="report-demo-badge">演示数据 · 不会写入本地记录<button id="commit-demo" type="button">追加真实数据</button><button id="replace-demo" type="button">替换为 32 条</button></div>' : ''}
     <section class="report-hero report-compact-hero">
-      <div class="report-cover-kicker">WEATHER REPORT · ${reportPeriod.toUpperCase()}</div>
+      <div class="report-cover-kicker">天气报告 · ${reportPeriod === 'week' ? '周' : reportPeriod === 'month' ? '月' : '年'}</div>
       <div class="report-hero-line"><h2>${escapeHtml(reportLabel(reportPeriod, range))}</h2><span class="report-hero-note">${stats.entries < (reportPeriod === 'week' ? 3 : 5) ? `再记录 ${(reportPeriod === 'week' ? 3 : 5) - stats.entries} 条，会更完整` : '这段天气已经成形'}</span></div>
       <div class="report-metrics"><span><b>${stats.entries}</b> 条记录</span><span><b>${stats.days}</b> 天</span><span><b>${stats.avgIntensity !== null ? stats.avgIntensity.toFixed(1) : '—'}</b> 平均强度 · ${escapeHtml(intensityCoverageText(stats))}</span><span><b>+${stats.newCards}</b> 张新卡</span></div>
     </section>
     <div class="report-visual-grid">
       <section class="report-chart-card report-radar-card">
-        <header><span>情绪六维</span><small>EMOTIONAL WEATHER</small></header>
+        <header><span>情绪六维</span><small>来自已分析记录</small></header>
         ${radarHtml}
       </section>
       <section class="report-chart-card report-donut-card">
-        <header><span>天气分布</span><small>WEATHER MIX</small></header>
+        <header><span>天气分布</span><small>按天气统计</small></header>
         ${donutSvg(donutRows, stats.entries)}
         <div class="report-donut-legend">${donutRows.map(([key, count], index) => {
           const label = key === '其他' ? '其他' : (VARIANTS[key]?.label || key);
@@ -5839,11 +5856,11 @@ function renderReport({ animate = false } = {}) {
       </section>
     </div>
     <section class="report-chart-card report-trend-card">
-      <header><span>${reportPeriod === 'week' ? '7 日情绪' : reportPeriod === 'month' ? '周度情绪' : '月度情绪'}</span><small>INTENSITY 1–5</small></header>
+      <header><span>${reportPeriod === 'week' ? '7 日情绪' : reportPeriod === 'month' ? '周度情绪' : '月度情绪'}</span><small>强度 1–5</small></header>
       ${reportLineSvg(range, entries, reportPeriod)}
     </section>
     <section class="report-summary-card${reportSummaryExpanded ? ' is-expanded' : ''}">
-      <header><span>天气台总结</span><small>WEATHER STATION NOTE</small></header>
+      <header><span>天气台总结</span><small>天气台</small></header>
       <p class="report-summary-text">${escapeHtml(summaryText)}</p>
       ${isLong ? `<button class="report-summary-toggle" id="report-summary-toggle" type="button">${reportSummaryExpanded ? '收起' : '展开完整总结'}</button>` : ''}
       ${reportSummaryExpanded ? `<p class="report-summary-closing">${escapeHtml(closing)}</p>` : ''}
@@ -6051,7 +6068,7 @@ async function exportReportCard() {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#f7efe1'; ctx.fillRect(0, 0, 1080, 1440);
   ctx.strokeStyle = 'rgba(177,132,72,.34)'; ctx.lineWidth = 2; ctx.strokeRect(30, 30, 1020, 1380);
-  ctx.fillStyle = 'rgba(61,124,119,.72)'; ctx.font = '600 16px "PingFang SC", sans-serif'; ctx.fillText('WEATHER STATION / REPORT', 72, 86);
+  ctx.fillStyle = 'rgba(61,124,119,.72)'; ctx.font = '600 16px "PingFang SC", sans-serif'; ctx.fillText('天气台 · 报告', 72, 86);
   ctx.fillStyle = '#3c2f2a'; ctx.font = '46px "Songti SC", serif'; ctx.fillText(reportLabel(reportPeriod, range), 72, 142);
   ctx.fillStyle = 'rgba(60,47,42,.58)'; ctx.font = '20px "PingFang SC", sans-serif';
   const avgLabel = stats.avgIntensity !== null ? stats.avgIntensity.toFixed(1) : '—';
@@ -6059,7 +6076,7 @@ async function exportReportCard() {
   ctx.strokeStyle = 'rgba(60,47,42,.12)'; ctx.beginPath(); ctx.moveTo(72, 204); ctx.lineTo(1008, 204); ctx.stroke();
 
   ctx.fillStyle = '#3c2f2a'; ctx.font = '600 20px "PingFang SC", sans-serif'; ctx.fillText('情绪六维', 72, 254);
-  ctx.fillStyle = 'rgba(60,47,42,.44)'; ctx.font = '12px "PingFang SC", sans-serif'; ctx.fillText('EMOTIONAL WEATHER', 72, 276);
+  ctx.fillStyle = 'rgba(60,47,42,.44)'; ctx.font = '12px "PingFang SC", sans-serif'; ctx.fillText('来自已分析记录', 72, 276);
   drawReportRadarCanvas(ctx, entries, 290, 470, 150);
   const exportRadarMetrics = reportRadarMetrics(entries);
   if (exportRadarMetrics.length) {
@@ -6068,7 +6085,7 @@ async function exportReportCard() {
   }
 
   ctx.fillStyle = '#3c2f2a'; ctx.font = '600 20px "PingFang SC", sans-serif'; ctx.fillText('天气分布', 680, 254);
-  ctx.fillStyle = 'rgba(60,47,42,.44)'; ctx.font = '12px "PingFang SC", sans-serif'; ctx.fillText('WEATHER MIX', 680, 276);
+  ctx.fillStyle = 'rgba(60,47,42,.44)'; ctx.font = '12px "PingFang SC", sans-serif'; ctx.fillText('按天气统计', 680, 276);
   const exportDonutRows = donutRowsFor(stats.weather);
   drawReportDonutCanvas(ctx, exportDonutRows, stats.entries, 780, 440, 84);
   ctx.font = '15px "PingFang SC", sans-serif';
@@ -6080,7 +6097,7 @@ async function exportReportCard() {
   });
 
   ctx.fillStyle = '#3c2f2a'; ctx.font = '600 20px "PingFang SC", sans-serif'; ctx.fillText(reportPeriod === 'week' ? '7 日情绪' : reportPeriod === 'month' ? '周度情绪' : '月度情绪', 72, 716);
-  ctx.fillStyle = 'rgba(60,47,42,.44)'; ctx.font = '12px "PingFang SC", sans-serif'; ctx.fillText('INTENSITY 1–5', 72, 738);
+  ctx.fillStyle = 'rgba(60,47,42,.44)'; ctx.font = '12px "PingFang SC", sans-serif'; ctx.fillText('强度 1–5', 72, 738);
   drawReportLineCanvas(ctx, range, entries, 110, 790, 850, 150);
 
   ctx.fillStyle = '#3c2f2a'; ctx.font = '600 20px "PingFang SC", sans-serif'; ctx.fillText('天气台总结', 72, 1058);
@@ -6091,7 +6108,7 @@ async function exportReportCard() {
   ctx.fillStyle = 'rgba(60,47,42,.45)'; ctx.font = '13px "PingFang SC", sans-serif';
   const scene = SCENES[stats.scene[0]?.[0]]?.label || '—';
   const phase = TIME_PHASES[stats.phase[0]?.[0]]?.label || '—';
-  ctx.fillText(`最常去：${scene} · 最常记录：${phase} · A WEATHER FOR A FEELING`, 72, 1350);
+  ctx.fillText(`最常去：${scene} · 最常记录：${phase} · 把每一天留成一场天气`, 72, 1350);
   canvas.toBlob((result) => {
     if (!result) return;
     const url = URL.createObjectURL(result);
@@ -6746,7 +6763,7 @@ function drawCardBack(entry) {
   const weather = VARIANTS[entry.weather] || VARIANTS.classic;
   ctx.fillStyle = muted;
   ctx.font = '600 16px ui-sans-serif, -apple-system, sans-serif';
-  ctx.fillText('WEATHER STATION / ' + (entry.date || '').replaceAll('-', '.'), 100, 118);
+  ctx.fillText('天气台 / ' + (entry.date || '').replaceAll('-', '.'), 100, 118);
   ctx.fillStyle = ink;
   ctx.font = '500 42px "Songti SC", "Noto Serif SC", serif';
   ctx.fillText('今天的观测', 100, 180);
@@ -6755,8 +6772,8 @@ function drawCardBack(entry) {
 
   const rows = [
     ['情绪', `${entry.ai?.primary || entry.selectedEmotion || '说不清'} · ${entry.ai?.intensity || Math.max(1, Math.min(5, Math.round(moodPrimaryValue(entry) / 20)))}/5`],
-    ['场景', `${scene.label} / ${(entry.sceneId || 'cloud').toUpperCase()}`],
-    ['天气', `${weather.label} · ${phase.en} · ${time}`],
+    ['场景', scene.label],
+    ['天气', `${weather.label} · ${phase.label} · ${time}`],
   ];
   ctx.font = '15px ui-sans-serif, -apple-system, sans-serif';
   rows.forEach(([k, v], i) => {
@@ -6807,9 +6824,9 @@ function drawCardBack(entry) {
   ctx.beginPath(); ctx.moveTo(100, H - 132); ctx.lineTo(W - 100, H - 132); ctx.stroke();
   ctx.fillStyle = muted;
   ctx.font = '13px ui-sans-serif, -apple-system, sans-serif';
-  ctx.fillText('天气台 / WEATHER STATION', 100, H - 100);
+  ctx.fillText('天气台', 100, H - 100);
   ctx.textAlign = 'right';
-  ctx.fillText('A WEATHER FOR A FEELING', W - 100, H - 100);
+  ctx.fillText('把每一天留成一场天气', W - 100, H - 100);
   ctx.textAlign = 'left';
   return canvas;
 }
@@ -7291,7 +7308,7 @@ if (cardFavoriteBtn) cardFavoriteBtn.addEventListener('click', () => {
   if (!unlock) return;
   unlock.favorite = !unlock.favorite;
   saveCardUnlocks();
-  cardFavoriteBtn.textContent = unlock.favorite ? '★ 已收藏' : '收藏';
+  cardFavoriteBtn.innerHTML = unlock.favorite ? `${uiIcon('star')} 已收藏` : '收藏';
   cardFavoriteBtn.classList.remove('is-popping');
   void cardFavoriteBtn.offsetWidth;
   cardFavoriteBtn.classList.add('is-popping');
@@ -8191,7 +8208,7 @@ const soundBtn = document.querySelector(".sound-btn");
 if (soundBtn) {
   soundBtn.addEventListener("click", () => {
     soundOn = !soundOn;
-    soundBtn.textContent = soundOn ? "♪ ON" : "♪ OFF";
+    soundBtn.innerHTML = uiIcon('volume') + (soundOn ? ' 开' : ' 关');
     soundBtn.setAttribute("aria-pressed", String(soundOn));
     if (soundOn) sfxClick();
   });
