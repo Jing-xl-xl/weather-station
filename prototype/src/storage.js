@@ -220,4 +220,48 @@ export function loadCurrentView() {
   }
 }
 
+// T2: pure helpers for edit fidelity / return-to-today (no DOM).
+export function timePhaseForMinutes(minutes) {
+  const m = Number(minutes);
+  if (!Number.isFinite(m)) return 'day';
+  if (m >= 300 && m < 420) return 'dawn';
+  if (m >= 420 && m < 1050) return 'day';
+  if (m >= 1050 && m < 1170) return 'dusk';
+  return 'night';
+}
+
+export function sameControls(a, b) {
+  const keys = new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
+  for (const key of keys) {
+    if (Number(a?.[key]) !== Number(b?.[key])) return false;
+  }
+  return true;
+}
+
+export function viewFromEntry(entry) {
+  if (!entry) return null;
+  const timeMinutes = Number(entry.timeMinutes);
+  return {
+    version: CURRENT_VIEW_VERSION,
+    savedAt: Date.now(),
+    entryId: typeof entry.id === 'string' ? entry.id : '',
+    sceneId: entry.sceneId,
+    weather: entry.weather,
+    timeMinutes: Number.isFinite(timeMinutes) ? timeMinutes : 720,
+    timeMode: entry.timeMode === 'manual' ? 'manual' : 'auto',
+    timePhase: typeof entry.timePhase === 'string' && entry.timePhase ? entry.timePhase : timePhaseForMinutes(timeMinutes),
+    controls: entry.controls && typeof entry.controls === 'object' && !Array.isArray(entry.controls) ? { ...entry.controls } : {},
+  };
+}
+
+// Identity fields (scene/weather/time/controls) survive an edit unless the user changed them.
+export function editIdentityUnchanged(original, live) {
+  if (!original) return false;
+  return original.sceneId === live.sceneId
+    && original.weather === live.weather
+    && original.timeMinutes === live.timeMinutes
+    && original.timeMode === live.timeMode
+    && sameControls(original.workControls, live.controls);
+}
+
 export { KEYS, LAST_SYNC_KEY, CURRENT_VIEW_KEY, CURRENT_VIEW_VERSION };

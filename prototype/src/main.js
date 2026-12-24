@@ -5,7 +5,7 @@ import { buildTundraScene } from './scenes/tundra.js';
 import { buildCliffScene } from './scenes/cliff.js';
 import { interpretMood, weatherForMood, EMOTION_LIST, getAIConfig, saveAIConfig, clearAIConfig, getAIMode, testAIConnection, generateReportNarrative, hydrateAIConfig } from './aiClient.js';
 import { CARD_CATALOG, CARD_MAP, CARD_SCENES, CARD_WEATHERS, CARD_PHASES, CARD_TOTAL, cardIdFor, cardFor } from './cards.js';
-import { persistSnapshot, hydratePrimaryData, requestPersistentStorage, currentSnapshot, saveCurrentView, loadCurrentView, KEYS as STORAGE_KEYS } from './storage.js';
+import { persistSnapshot, hydratePrimaryData, requestPersistentStorage, currentSnapshot, saveCurrentView, loadCurrentView, viewFromEntry, editIdentityUnchanged, KEYS as STORAGE_KEYS } from './storage.js';
 
 const IS_DEMO = new URLSearchParams(location.search).has('demo');
 const app = document.querySelector('#app');
@@ -2995,6 +2995,8 @@ function setTimeAuto() {
 
 function tickTime() {
   if (timeState.mode !== 'auto') return;
+  // T2: freeze the auto clock while editing a record so the draft time cannot drift.
+  if (sheetOpen && editingMoodId) return;
   const now = localMinutes();
   if (now === timeState.minutes) return;
   timeState.minutes = now;
@@ -3735,6 +3737,8 @@ const settingsStatusEl = document.querySelector('#settings-status');
 
 let moodEntries = [];
 let editingMoodId = null;
+let editOriginal = null;
+let preSheetView = null;
 let viewingMoodId = null;
 let sheetOpen = false;
 let archiveOpen = false;
@@ -4474,9 +4478,34 @@ function readSettingsFields() {
   };
 }
 
+function captureLiveView() {
+  return {
+    sceneId: activeSceneId,
+    weather: state.weather,
+    timeMinutes: timeState.minutes,
+    timeMode: timeState.mode,
+    timePhase: timeState.phase,
+    controls: JSON.parse(JSON.stringify(weatherValues)),
+  };
+}
+function restoreLiveView(pre) {
+  if (!pre) return;
+  for (const key of Object.keys(weatherValues)) {
+    if (pre.controls && pre.controls[key]) weatherValues[key] = { ...pre.controls[key] };
+  }
+  applyStartupView({
+    sceneId: pre.sceneId,
+    weather: pre.weather,
+    timeMinutes: pre.timeMinutes,
+    timeMode: pre.timeMode,
+    controls: pre.controls?.[pre.weather] || {},
+  });
+}
 function openMoodSheet(entry = null, options = {}) {
   if (!moodSheet) return;
+  if (!sheetOpen) preSheetView = captureLiveView();
   editingMoodId = entry ? entry.id : null;
+  editOriginal = null;
   viewingMoodId = null;
   currentEntryDate = entry?.date || options.date || localDateKey();
   const todayKey = localDateKey();
@@ -4485,9 +4514,26 @@ function openMoodSheet(entry = null, options = {}) {
     moodDateInput.max = todayKey;
   }
   if (entry) {
-    Object.assign(weatherValues[entry.weather], entry.controls || {});
-    if (state.weather !== entry.weather) setWeather(entry.weather);
+    // T2: restore the record as a working draft — scene, weather, time and controls.
+    const defaults = {};
+    for (const control of WEATHER_CONTROLS[entry.weather] || []) defaults[control.id] = control.value;
+    weatherValues[entry.weather] = { ...defaults, ...(entry.controls || {}) };
+    editOriginal = {
+      sceneId: SCENES[entry.sceneId] ? entry.sceneId : 'cloud',
+      weather: VARIANTS[entry.weather] ? entry.weather : 'classic',
+      timeMinutes: Number.isFinite(Number(entry.timeMinutes)) ? Number(entry.timeMinutes) : 720,
+      timeMode: entry.timeMode === 'manual' ? 'manual' : 'auto',
+      timePhase: TIME_PHASES[entry.timePhase] ? entry.timePhase : timePhaseFor(Number(entry.timeMinutes) || 720),
+      controls: entry.controls && typeof entry.controls === 'object' ? { ...entry.controls } : {},
+      cardId: entry.cardId,
+      cardTheme: entry.cardTheme ? { ...entry.cardTheme } : entry.cardTheme,
+      signatureQuote: entry.signatureQuote,
+      workControls: { ...weatherValues[entry.weather] },
+    };
+    if (editOriginal.sceneId !== activeSceneId) switchScene(editOriginal.sceneId, { instant: true });
+    if (state.weather !== editOriginal.weather) setWeather(editOriginal.weather, { instant: true, syncUrl: false });
     applyWeatherControls();
+    setTimeMinutes(editOriginal.timeMinutes, editOriginal.timeMode);
   }
   if (sheetDateEl) {
     const dateLabel = currentEntryDate.replaceAll('-', '.');
@@ -4517,9 +4563,15 @@ function openMoodSheet(entry = null, options = {}) {
   updateProductUI();
   setTimeout(() => sheetClose && sheetClose.focus(), 320);
 }
-function closeMoodSheet() {
+function closeMoodSheet({ restore = true } = {}) {
   if (!sheetOpen) return;
   sheetOpen = false;
+  // T2: any unsaved exit (cancel/close/overlay/Esc) rolls the live view back to pre-open.
+  // A successful save calls this with { restore: false }.
+  if (restore) restoreLiveView(preSheetView);
+  preSheetView = null;
+  editOriginal = null;
+  editingMoodId = null;
   setPanelInert(moodSheet, true);
   moodSheet.classList.remove('is-open');
   overlayEl.classList.remove('is-open');
@@ -4692,15 +4744,34 @@ function saveMood() {
   };
   entry.date = date;
   entry.updatedAt = Date.now();
-  entry.sceneId = state.scene;
-  entry.weather = state.weather;
-  entry.cardTheme = captureCardTheme();
-  entry.timeMinutes = timeState.minutes;
-  entry.timeMode = timeState.mode;
-  entry.timePhase = phase;
-  entry.cardId = cardIdFor({ sceneId: state.scene, weather: state.weather, timePhase: phase });
+  // T2: keep the record's identity fields unless the user changed scene/weather/time/controls.
+  const identitySame = editIdentityUnchanged(editOriginal, {
+    sceneId: state.scene,
+    weather: state.weather,
+    timeMinutes: timeState.minutes,
+    timeMode: timeState.mode,
+    controls,
+  });
+  if (identitySame) {
+    entry.sceneId = editOriginal.sceneId;
+    entry.weather = editOriginal.weather;
+    entry.cardTheme = editOriginal.cardTheme;
+    entry.timeMinutes = editOriginal.timeMinutes;
+    entry.timeMode = editOriginal.timeMode;
+    entry.timePhase = editOriginal.timePhase;
+    entry.cardId = editOriginal.cardId;
+    entry.controls = { ...editOriginal.controls };
+  } else {
+    entry.sceneId = state.scene;
+    entry.weather = state.weather;
+    entry.cardTheme = captureCardTheme();
+    entry.timeMinutes = timeState.minutes;
+    entry.timeMode = timeState.mode;
+    entry.timePhase = phase;
+    entry.cardId = cardIdFor({ sceneId: state.scene, weather: state.weather, timePhase: phase });
+    entry.controls = controls;
+  }
   entry.backfilled = date < today;
-  entry.controls = controls;
   entry.text = text;
   entry.selectedEmotion = selectedEmotion;
   entry.ai = currentAI;
@@ -4731,7 +4802,7 @@ function saveMood() {
   logUsage('entry_saved', entry.id);
   editingMoodId = null;
   viewingMoodId = null;
-  closeMoodSheet();
+  closeMoodSheet({ restore: false });
   updateProductUI();
   invalidateReport();
   showSignedCard(entry);
@@ -5737,10 +5808,17 @@ function previewArchiveEntry(entry) {
 function returnToToday() {
   viewingMoodId = null;
   const today = getTodayMood();
-  const weather = today ? today.weather : 'classic';
-  if (today) Object.assign(weatherValues[weather], today.controls || {});
-  if (state.weather !== weather) setWeather(weather);
-  applyWeatherControls();
+  // T2: restore the full view from today's latest record and persist it so refresh matches.
+  const view = today
+    ? viewFromEntry(today)
+    : {
+        version: 1, savedAt: Date.now(), entryId: '',
+        sceneId: 'cloud', weather: 'classic',
+        timeMinutes: localMinutes(), timeMode: 'auto', timePhase: timePhaseFor(localMinutes()),
+        controls: {},
+      };
+  if (!IS_DEMO) saveCurrentView(view);
+  applyStartupView(view);
   updateProductUI();
   showToast('回到今天');
 }
@@ -6671,20 +6749,6 @@ function semanticView(view) {
   if (view.timeMode !== 'auto' && view.timeMode !== 'manual') return null;
   if (!Number.isFinite(view.timeMinutes) || view.timeMinutes < 0 || view.timeMinutes > 1439) return null;
   return view;
-}
-function viewFromEntry(entry) {
-  if (!entry) return null;
-  return {
-    version: 1,
-    savedAt: Date.now(),
-    entryId: typeof entry.id === 'string' ? entry.id : '',
-    sceneId: entry.sceneId,
-    weather: entry.weather,
-    timeMinutes: Number(entry.timeMinutes),
-    timeMode: entry.timeMode === 'manual' ? 'manual' : 'auto',
-    timePhase: entry.timePhase || timePhaseFor(Number(entry.timeMinutes)),
-    controls: entry.controls && typeof entry.controls === 'object' ? { ...entry.controls } : {},
-  };
 }
 function resolveStartupView() {
   const stored = semanticView(loadCurrentView());
