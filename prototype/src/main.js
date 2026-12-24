@@ -3948,10 +3948,13 @@ function updateProductUI() {
   if (todayDateEl) todayDateEl.textContent = localDateKey().replaceAll('-', '.');
   if (archiveCountEl) archiveCountEl.textContent = String(new Set(moodEntries.map((entry) => entry.date)).size);
   if (todayMoodEl) {
-    if (viewing) todayMoodEl.textContent = `回看 ${formatMoodDate(viewing.date)} · ${VARIANTS[viewing.weather].label}`;
+    // T5: natural summary wording — no raw percentages on the home screen.
+    const zhWeather = (id) => CARD_WEATHERS.find((w) => w.id === id)?.zh || VARIANTS[id]?.label || '天气';
+    const emotionOf = (entry) => entry.ai?.primary || entry.selectedEmotion || '说不清';
+    if (viewing) todayMoodEl.textContent = `回看 ${formatMoodDate(viewing.date)} · ${zhWeather(viewing.weather)}`;
     else if (today) todayMoodEl.textContent = todayEntries.length > 1
-      ? `今天 ${todayEntries.length} 条 · 最近 ${VARIANTS[today.weather].label} · ${moodPrimaryValue(today)}%`
-      : `今天：${VARIANTS[today.weather].label} · ${moodPrimaryValue(today)}%`;
+      ? `今天 ${todayEntries.length} 条 · 最近：${emotionOf(today)} · ${zhWeather(today.weather)}`
+      : `今天：${emotionOf(today)} · ${zhWeather(today.weather)}`;
     else todayMoodEl.textContent = '还没有记录 · 今天可以是第一场天气';
   }
   if (recordBtnLabel) recordBtnLabel.textContent = viewing ? '回到今天' : today ? '再记一条' : '记录此刻';
@@ -6715,6 +6718,49 @@ if (mobileWeatherToggle) mobileWeatherToggle.addEventListener('click', () => {
   panel.classList.toggle('is-mobile-open');
   mobileWeatherToggle.textContent = panel.classList.contains('is-mobile-open') ? '收起' : '天气';
 });
+// T5: home secondary panels — weather presets / decor tools / more (sound, reset, settings).
+const homePanels = {
+  'weather-panel': document.querySelector('#weather-panel'),
+  'decor-panel': document.querySelector('#decor-panel'),
+  'more-panel': document.querySelector('#more-panel'),
+};
+const homePanelButtons = {
+  'weather-panel': document.querySelector('#weather-panel-btn'),
+  'decor-panel': document.querySelector('#decor-panel-btn'),
+  'more-panel': document.querySelector('#more-panel-btn'),
+};
+function closeHomePanels() {
+  for (const id of Object.keys(homePanels)) {
+    const panel = homePanels[id];
+    if (panel) panel.hidden = true;
+    const btn = homePanelButtons[id];
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+}
+function toggleHomePanel(id) {
+  const panel = homePanels[id];
+  if (!panel) return;
+  const willOpen = panel.hidden;
+  closeHomePanels();
+  panel.hidden = !willOpen;
+  const btn = homePanelButtons[id];
+  if (btn) btn.setAttribute('aria-expanded', String(willOpen));
+}
+for (const [id, btn] of Object.entries(homePanelButtons)) {
+  if (btn) btn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    toggleHomePanel(id);
+  });
+}
+document.querySelectorAll('.home-panel-close').forEach((btn) => btn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  const panel = btn.closest('.home-panel');
+  if (panel) panel.hidden = true;
+  const id = panel && panel.id;
+  const entryBtn = id ? homePanelButtons[id] : null;
+  if (entryBtn) entryBtn.setAttribute('aria-expanded', 'false');
+}));
+document.querySelectorAll('.home-panel').forEach((panel) => panel.addEventListener('click', (event) => event.stopPropagation()));
 if (settingsClose) settingsClose.addEventListener('click', closeSettings);
 if (aiTestBtn) aiTestBtn.addEventListener('click', async () => {
   const fields = readSettingsFields();
@@ -7027,6 +7073,7 @@ window.addEventListener('keydown', (event) => {
   else if (sheetOpen) closeMoodSheet();
   else if (archiveOpen) closeArchive();
   else if (settingsOpen) closeSettings();
+  else closeHomePanels();
 });
 
 // ---------- Add component tray (drag ghost -> slot) ----------

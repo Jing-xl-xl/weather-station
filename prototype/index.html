@@ -36,7 +36,7 @@
     <div id="scene-veil" aria-hidden="true"></div>
     <div id="scene-grade" aria-hidden="true"></div>
     <div id="time-grade" aria-hidden="true"></div>
-    <button class="mobile-weather-toggle" id="mobile-weather-toggle" type="button">天气</button>
+    <button class="mobile-weather-toggle" id="mobile-weather-toggle" type="button" hidden>天气</button>
     <div id="intro-veil">
       <div class="intro-seam" aria-hidden="true"></div>
       <div class="intro-lid top" aria-hidden="true"><span class="intro-lid-edge"></span></div>
@@ -121,34 +121,6 @@
         </div>
       </div>
       <div class="hud-right">
-        <div class="tag">HAPPY · TEAL / PEACH</div>
-        <div class="weather-control">
-          <div class="weather-presets">
-            <a class="variant-link" data-variant="classic" href="?variant=classic">SUNNY</a>
-            <a class="variant-link" data-variant="cloudy" href="?variant=cloudy">CLOUDY</a>
-            <a class="variant-link" data-variant="overcast" href="?variant=overcast">OVERCAST</a>
-            <a class="variant-link" data-variant="rain" href="?variant=rain">RAIN</a>
-            <a class="variant-link" data-variant="storm" href="?variant=storm">STORM</a>
-            <a class="variant-link" data-variant="fog" href="?variant=fog">FOG</a>
-            <a class="variant-link" data-variant="snow" href="?variant=snow">SNOW</a>
-            <a class="variant-link" data-variant="wind" href="?variant=wind">WIND</a>
-          </div>
-          <div class="weather-meter">
-            <div class="weather-meter-head">
-              <span id="weather-state">STABLE</span>
-              <span id="weather-progress-label">STABLE</span>
-            </div>
-            <div class="weather-progress"><i id="weather-progress-bar"></i></div>
-            <div class="weather-controls" id="weather-controls"></div>
-            <div class="weather-meter-foot">
-              <span>CONTROLS</span>
-              <div class="weather-actions">
-                <button class="weather-auto weather-strike" type="button" title="Trigger lightning">STRIKE</button>
-                <button class="weather-auto weather-auto-toggle" type="button" aria-pressed="false">AUTO</button>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
     <button class="archive-entry" id="archive-entry" type="button">
@@ -186,10 +158,10 @@
         <div class="ai-result" id="ai-result" hidden></div>
         <div class="ai-privacy" id="ai-privacy">本地分析 · 文字不会离开浏览器</div>
       </div>
+      <label class="sheet-label" for="mood-note">补充备注（仅自己可见，不参与分析）</label>
+      <textarea class="mood-note" id="mood-note" rows="2" maxlength="160" placeholder="想补一句也可以，不会参与分析。"></textarea>
       <div class="sheet-weather" id="sheet-weather"></div>
       <div class="mood-controls" id="mood-controls"></div>
-      <label class="sheet-label" for="mood-note">写下一句，给今天的自己</label>
-      <textarea class="mood-note" id="mood-note" rows="3" maxlength="160" placeholder="今天的天气，像什么？"></textarea>
       <div class="mood-tags" id="mood-tags"></div>
       <footer class="sheet-actions">
         <button class="sheet-cancel" id="sheet-cancel" type="button">取消</button>
@@ -375,26 +347,75 @@
       </div>
       <div class="tray-options" id="tray-options"></div>
     </div>
-    <div class="controls">
-      <div class="hint">拖拽旋转 / 滚轮缩放 / 点击模块</div>
+    <div class="controls" id="home-entries">
+      <button class="home-entry-btn" id="weather-panel-btn" type="button" aria-expanded="false">调整天气</button>
+      <button class="home-entry-btn" id="decor-panel-btn" type="button" aria-expanded="false">布置场景</button>
+      <button class="home-entry-btn" id="more-panel-btn" type="button" aria-expanded="false">更多</button>
+    </div>
+    <aside class="home-panel" id="weather-panel" hidden>
+      <header class="home-panel-head">
+        <span>调整天气</span>
+        <button class="home-panel-close" type="button" aria-label="关闭">×</button>
+      </header>
+      <div class="tag">HAPPY · TEAL / PEACH</div>
+      <div class="weather-control">
+        <div class="weather-presets">
+          <a class="variant-link" data-variant="classic" href="?variant=classic">SUNNY</a>
+          <a class="variant-link" data-variant="cloudy" href="?variant=cloudy">CLOUDY</a>
+          <a class="variant-link" data-variant="overcast" href="?variant=overcast">OVERCAST</a>
+          <a class="variant-link" data-variant="rain" href="?variant=rain">RAIN</a>
+          <a class="variant-link" data-variant="storm" href="?variant=storm">STORM</a>
+          <a class="variant-link" data-variant="fog" href="?variant=fog">FOG</a>
+          <a class="variant-link" data-variant="snow" href="?variant=snow">SNOW</a>
+          <a class="variant-link" data-variant="wind" href="?variant=wind">WIND</a>
+        </div>
+        <div class="weather-meter">
+          <div class="weather-meter-head">
+            <span id="weather-state">STABLE</span>
+            <span id="weather-progress-label">STABLE</span>
+          </div>
+          <div class="weather-progress"><i id="weather-progress-bar"></i></div>
+          <div class="weather-controls" id="weather-controls"></div>
+          <div class="weather-meter-foot">
+            <span>CONTROLS</span>
+            <div class="weather-actions">
+              <button class="weather-auto weather-strike" type="button" title="Trigger lightning">STRIKE</button>
+              <button class="weather-auto weather-auto-toggle" type="button" aria-pressed="false">AUTO</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <aside class="home-panel" id="decor-panel" hidden>
+      <header class="home-panel-head">
+        <span>布置场景</span>
+        <button class="home-panel-close" type="button" aria-label="关闭">×</button>
+      </header>
+      <button class="add-btn" type="button">+ ADD</button>
       <div class="add-tray" hidden>
         <button type="button" data-add="tree">TREE</button>
         <button type="button" data-add="cactus">CACTUS</button>
         <button type="button" data-add="rock">ROCK</button>
       </div>
       <div class="scene-module-tray" id="scene-module-tray" hidden></div>
-      <button class="add-btn" type="button">+ ADD</button>
-      <button class="settings-btn" id="settings-btn" type="button" title="AI 接入">AI ⚙</button>
+    </aside>
+    <aside class="home-panel" id="more-panel" hidden>
+      <header class="home-panel-head">
+        <span>更多</span>
+        <button class="home-panel-close" type="button" aria-label="关闭">×</button>
+      </header>
+      <button class="settings-btn" id="settings-btn" type="button" title="分析设置">分析设置</button>
       <button class="sound-btn" type="button" aria-pressed="true">♪ ON</button>
       <button class="rotate-btn" type="button" title="Reset view">⌂ RESET</button>
-    </div>
-    <div class="local-notice" id="local-notice" role="note" aria-live="polite" hidden>
-      <div class="local-notice-copy">
-        <strong>本地优先 · 无需登录</strong>
-        <span>记录只存本机。不填 Key 也能使用本地分析；联网并启用远程 AI 时，当次文字会发送给 DeepSeek。<a href="https://github.com/Jing-xl-xl/weather-station/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">隐私说明</a></span>
+      <div class="hint">拖拽旋转 / 滚轮缩放 / 点击模块</div>
+      <div class="local-notice" id="local-notice" role="note" aria-live="polite" hidden>
+        <div class="local-notice-copy">
+          <strong>本地优先 · 无需登录</strong>
+          <span>记录只存本机。不填 Key 也能使用本地分析；联网并启用远程 AI 时，当次文字会发送给 DeepSeek。<a href="https://github.com/Jing-xl-xl/weather-station/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">隐私说明</a></span>
+        </div>
+        <button id="local-notice-dismiss" type="button">知道了</button>
       </div>
-      <button id="local-notice-dismiss" type="button">知道了</button>
-    </div>
+    </aside>
     <div class="toast"></div>
     <div id="lightning" aria-hidden="true">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none">

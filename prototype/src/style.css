@@ -2372,3 +2372,126 @@ body.modal-open .mobile-weather-toggle { display: none !important; }
 }
 
 @media (prefers-reduced-motion: reduce) { .local-notice { transition: none; } }
+
+/* T5: homepage subtraction — secondary entry bar + panels */
+.home-entry-btn {
+  appearance: none;
+  border: 1px solid rgba(60, 47, 42, 0.2);
+  background: rgba(255, 250, 240, 0.42);
+  color: inherit;
+  font: inherit;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  padding: 8px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.home-entry-btn:hover { background: rgba(255, 250, 240, 0.6); }
+.home-entry-btn[aria-expanded="true"] {
+  background: rgba(60, 47, 42, 0.18);
+}
+body[data-variant="rain"] .home-entry-btn,
+body[data-variant="storm"] .home-entry-btn,
+body[data-variant="snow"] .home-entry-btn {
+  border-color: rgba(230, 238, 242, 0.24);
+  background: rgba(20, 40, 50, 0.35);
+}
+body[data-variant="rain"] .home-entry-btn:hover,
+body[data-variant="storm"] .home-entry-btn:hover,
+body[data-variant="snow"] .home-entry-btn:hover {
+  background: rgba(20, 40, 50, 0.55);
+}
+.home-panel {
+  position: fixed;
+  right: 32px;
+  bottom: 84px;
+  z-index: 46;
+  width: min(330px, calc(100vw - 32px));
+  max-height: min(72vh, 580px);
+  overflow: auto;
+  padding: 14px 14px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(60, 47, 42, 0.16);
+  background: rgba(249, 243, 231, 0.97);
+  color: #3c2f2a;
+  box-shadow: 0 18px 50px rgba(20, 30, 28, 0.18);
+  text-align: left;
+  pointer-events: auto;
+}
+.home-panel[hidden] { display: none !important; }
+.home-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  opacity: 0.72;
+}
+.home-panel-close {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.55;
+  padding: 2px 6px;
+}
+.home-panel-close:hover { opacity: 0.9; }
+/* In-panel layout overrides (these nodes used to sit on the main screen). */
+.home-panel .tag {
+  display: inline-block;
+  margin: 0 0 10px;
+  opacity: 0.6;
+}
+.home-panel .weather-control {
+  width: 100%;
+  margin-left: 0;
+  text-align: left;
+}
+.home-panel .weather-meter {
+  margin-top: 10px;
+}
+.home-panel .add-btn,
+.home-panel .settings-btn,
+.home-panel .sound-btn,
+.home-panel .rotate-btn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-top: 8px;
+}
+.home-panel .add-tray {
+  margin-top: 8px;
+  border-radius: 12px;
+}
+.home-panel .scene-module-tray {
+  margin-top: 8px;
+}
+.home-panel .hint {
+  margin-top: 12px;
+  opacity: 0.55;
+  line-height: 1.6;
+}
+.home-panel .local-notice {
+  position: static;
+  left: auto;
+  bottom: auto;
+  z-index: auto;
+  width: 100%;
+  margin-top: 12px;
+  opacity: 1;
+  transform: none;
+  padding: 10px 12px;
+  border-color: rgba(60, 47, 42, 0.16);
+  background: rgba(28, 42, 39, 0.1);
+  color: #3c2f2a;
+}
+.home-panel .local-notice[hidden] { display: none; }
+.home-panel .local-notice-copy strong { color: #8a6a3a; }
+.home-panel .local-notice-copy a { color: #8a6a3a; }
+@media (max-width: 640px) {
+  .home-panel { right: 18px; left: 18px; width: auto; bottom: 120px; }
+}
