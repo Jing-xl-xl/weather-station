@@ -332,10 +332,12 @@ export const EMOTION_LIST = ['开心', '雀跃', '平静', '累', '烦', '难过
 
 function localReportNarrative(stats = {}) {
   const topWeather = stats.topWeather || '天气';
-  const topEmotion = stats.topEmotion || '说不清';
   const parts = [
     `${stats.periodLabel || '这段时间'}，你留下了 ${stats.entries || 0} 条记录，覆盖 ${stats.days || 0} 天。`,
-    `出现得比较多的是${topWeather}，情绪里最常出现的是${topEmotion}。`,
+    stats.topEmotion
+      ? `出现得比较多的是${topWeather}，情绪里最常出现的是${stats.topEmotion}。`
+      : `出现得比较多的是${topWeather}。目前还没有可统计的情绪词。`,
+    stats.unanalyzedCount ? `有 ${stats.unanalyzedCount} 条记录尚未分析。` : '',
     stats.newCards ? `这段时间新收集了 ${stats.newCards} 张卡。` : '',
   ].filter(Boolean);
   return {
