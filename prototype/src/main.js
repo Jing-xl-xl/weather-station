@@ -7501,7 +7501,7 @@ function startAddDrag(type, event) {
   island.add(ghost);
   addDrag = { type, ghost, slot: null, pointerId: event.pointerId };
   makeAddSlotRings();
-  setCursor("add", "拖到槽位");
+  setCursor("adding", "拖到槽位");
   if (cursorEl) cursorEl.classList.add("is-visible");
   window.addEventListener("pointermove", moveAddDrag);
   window.addEventListener("pointerup", endAddDrag);
@@ -7780,16 +7780,12 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
   closeAddTray();
   ensureAudio();
   if (cursorEl) {
-    cursorEl.classList.add("is-clicking");
-    setTimeout(() => cursorEl && cursorEl.classList.remove("is-clicking"), 180);
     pointerInside = true;
     cursorTargetX = event.clientX;
     cursorTargetY = event.clientY;
     if (!cursorInitialized) {
       cursorX = cursorTargetX;
       cursorY = cursorTargetY;
-      cursorRingX = cursorTargetX;
-      cursorRingY = cursorTargetY;
       cursorInitialized = true;
     }
     cursorEl.classList.add("is-visible");
@@ -7798,6 +7794,7 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (pointers.size === 1) {
     dragging = true;
+    setCursor("drag");
     dragStartTime = performance.now();
     dragLastX = event.clientX;
     dragDistance = 0;
@@ -7817,8 +7814,6 @@ renderer.domElement.addEventListener("pointermove", (event) => {
     if (!cursorInitialized) {
       cursorX = cursorTargetX;
       cursorY = cursorTargetY;
-      cursorRingX = cursorTargetX;
-      cursorRingY = cursorTargetY;
       cursorInitialized = true;
     }
     cursorEl.classList.add("is-visible");
@@ -7855,22 +7850,30 @@ renderer.domElement.addEventListener("pointerup", (event) => {
   } else {
     yawVelocity = THREE.MathUtils.clamp(yawVelocity, -2.4, 2.4);
   }
-  setCursor("idle");
+  if (hoveredInteraction) setCursor(hoveredInteraction.cursor || "hover", hoveredInteraction.label || "");
+  else setCursor("idle");
   updateHover();
 });
 renderer.domElement.addEventListener("pointercancel", (event) => {
   pointers.delete(event.pointerId);
   dragging = false;
   pinchStart = 0;
+  setCursor("idle");
+  updateHover();
 });
 renderer.domElement.addEventListener("wheel", (event) => {
   event.preventDefault();
   zoomTarget = THREE.MathUtils.clamp(zoomTarget - event.deltaY * 0.0012, 0.85, 1.6);
-  setCursor("zoom", "缩放");
+  const zoomDir = event.deltaY < 0 ? "in" : "out";
+  setCursor("zoom", zoomDir === "in" ? "放大" : "缩小", zoomDir);
   clearTimeout(cursorZoomTimer);
   cursorZoomTimer = setTimeout(() => {
     cursorZoomTimer = null;
-    setCursor("idle");
+    if (dragging) setCursor("drag");
+    else {
+      setCursor("idle");
+      updateHover();
+    }
   }, 600);
 }, { passive: false });
 
@@ -7936,26 +7939,45 @@ for (const agent of swallowAgents) {
 // ---------- Custom cursor / interaction registry ----------
 const cursorEl = document.querySelector("#cursor");
 const cursorLabel = cursorEl ? cursorEl.querySelector(".cursor-label") : null;
-const cursorRing = cursorEl ? cursorEl.querySelector(".cursor-ring") : null;
 const pointerFine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-if (cursorEl && pointerFine) document.body.classList.add("cursor-ready");
+const cursorChipDisabled = !pointerFine
+  || window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  || window.matchMedia("(forced-colors: active)").matches;
+if (cursorEl && !cursorChipDisabled) document.body.classList.add("cursor-ready");
 else if (cursorEl) cursorEl.remove();
+if (cursorChipDisabled) document.body.classList.add("cursor-fallback");
 
 let cursorTargetX = window.innerWidth / 2;
 let cursorTargetY = window.innerHeight / 2;
 let cursorX = cursorTargetX;
 let cursorY = cursorTargetY;
-let cursorRingX = cursorTargetX;
-let cursorRingY = cursorTargetY;
 let cursorInitialized = false;
 let pointerInside = false;
 let cursorZoomTimer = null;
 let hoveredInteraction = null;
 let hoverAccumulator = 0;
 
-function setCursor(state, label = "") {
-  if (!cursorEl) return;
-  cursorEl.dataset.state = state;
+// T9 I2: the canvas cursor is semantic (grab / grabbing / pointer / zoom-in / zoom-out).
+// The #cursor chip only carries the object name (and the transient zoom hint).
+const CANVAS_CURSOR = {
+  idle: 'grab',
+  drag: 'grabbing',
+  adding: 'grabbing',
+  hover: 'pointer',
+  enter: 'pointer',
+  'zoom-in': 'zoom-in',
+  'zoom-out': 'zoom-out',
+};
+function setCursor(state, label = "", zoomDir = "in") {
+  const key = state === 'zoom' ? `zoom-${zoomDir}` : state;
+  const cursorValue = CANVAS_CURSOR[key] || 'grab';
+  if (renderer?.domElement && !cursorChipDisabled) renderer.domElement.style.cursor = cursorValue;
+  document.body.classList.toggle('is-canvas-dragging', key === 'drag' || key === 'adding');
+  document.body.classList.toggle('is-canvas-hovering', key === 'hover' || key === 'enter');
+  document.body.classList.toggle('is-canvas-adding', key === 'adding');
+  document.body.classList.toggle('is-zooming-in', key === 'zoom-in');
+  document.body.classList.toggle('is-zooming-out', key === 'zoom-out');
+  if (cursorEl) cursorEl.dataset.state = key;
   if (cursorLabel) cursorLabel.textContent = label;
 }
 
@@ -8170,7 +8192,7 @@ function clearHover() {
 }
 
 function updateHover() {
-  if (!cursorEl || !pointerInside || dragging || cursorZoomTimer) return;
+  if (!pointerInside || dragging || cursorZoomTimer) return;
   pointer.x = (cursorTargetX / window.innerWidth) * 2 - 1;
   pointer.y = -(cursorTargetY / window.innerHeight) * 2 + 1;
   const hit = findInteractionHit();
@@ -8183,8 +8205,10 @@ function updateHover() {
     if (hoveredInteraction && hoveredInteraction.onLeave) hoveredInteraction.onLeave();
     hoveredInteraction = hit.interaction;
     if (hoveredInteraction.onHover) hoveredInteraction.onHover();
-    setCursor(hoveredInteraction.cursor || "hover", hoveredInteraction.label || "");
   }
+  // Re-assert the hover pointer every tick: drag/zoom/press may have changed
+  // the state while this same object stayed under the pointer.
+  setCursor(hoveredInteraction.cursor || "hover", hoveredInteraction.label || "");
   hoverSprite.material.opacity = 0.7;
   hit.object.getWorldPosition(hoverSprite.position);
   hoverSprite.scale.setScalar(0.45);
@@ -8194,14 +8218,7 @@ function updateCursor() {
   if (!cursorEl || !cursorInitialized) return;
   cursorX = cursorTargetX;
   cursorY = cursorTargetY;
-  const ringEase = reducedMotion ? 1 : 0.34;
-  cursorRingX += (cursorTargetX - cursorRingX) * ringEase;
-  cursorRingY += (cursorTargetY - cursorRingY) * ringEase;
   cursorEl.style.transform = `translate3d(${cursorX}px, ${cursorY}px, 0)`;
-  if (cursorRing) {
-    cursorRing.style.setProperty('--ring-x', `${cursorRingX - cursorX}px`);
-    cursorRing.style.setProperty('--ring-y', `${cursorRingY - cursorY}px`);
-  }
 }
 
 const soundBtn = document.querySelector(".sound-btn");
