@@ -4133,16 +4133,21 @@ function renderAIResult(ai, applyWeather = true) {
       }
       renderWeatherControls();
     }
-    const suggestedScene = sceneForMood(ai, moodTextEl ? moodTextEl.value : '');
-    // T3: a hand-picked scene owns the scene dimension; analysis must not switch away.
+    // T4: a successful remote result carries the model's sceneId — never re-guessed by regex.
+    // Local / local-fallback uses sceneForMood on the negation-aware text.
+    const routingText = typeof ai.sceneText === 'string' ? ai.sceneText : (moodTextEl ? moodTextEl.value : '');
+    const suggestedScene = (ai.source === 'remote' && ai.sceneId)
+      ? ai.sceneId
+      : sceneForMood(ai, routingText);
+    // T3: a hand-picked scene still wins over the model.
     if (!scenePickActive() && suggestedScene && suggestedScene !== state.scene) switchScene(suggestedScene);
-    // T3: never claim an override of a dimension the user picked by hand.
-    if (!scenePickActive() && !weatherPickActive()) {
+    // T3/T4: never claim a locked dimension; speak in user language.
+    if (!scenePickActive()) {
       const match = document.createElement('div');
       match.className = 'ai-match';
       const matchName = document.createElement('b');
-      matchName.textContent = `${SCENES[suggestedScene || state.scene]?.label || '云台'} · ${VARIANTS[weather]?.label || '天气'}`;
-      match.append('AI 已匹配：', matchName, Object.assign(document.createElement('span'), { textContent: '保存记录即确认' }));
+      matchName.textContent = `${SCENES[suggestedScene || state.scene]?.label || '云台'}`;
+      match.append('建议去：', matchName, Object.assign(document.createElement('span'), { textContent: '保存记录即确认' }));
       aiResultEl.appendChild(match);
     }
   }
@@ -4221,13 +4226,13 @@ async function analyzeMood() {
   currentAI = result;
   aiBinding = { text, emotion };
   if (aiStatusEl) {
+    // T4: result/status copy carries no model or vendor names.
     if (result.source === 'remote') {
-      const cfg = getAIConfig();
-      aiStatusEl.textContent = `DeepSeek · ${cfg.model || 'deepseek-chat'}`;
+      aiStatusEl.textContent = '';
     } else if (result.source === 'local-fallback') {
-      aiStatusEl.textContent = 'DeepSeek 失败，已本地分析';
+      aiStatusEl.textContent = '网络未成功 · 本地初判';
     } else {
-      aiStatusEl.textContent = '本地解析';
+      aiStatusEl.textContent = '本地初判';
     }
   }
   renderAIResult(result, true);

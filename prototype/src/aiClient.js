@@ -32,6 +32,59 @@ const WEATHER_BY_PRIMARY = {
 const CRISIS_RE = /(自杀|不想活|结束生命|伤害自己|活不下去)/i;
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 
+// T4: the five legal observatory stations. The remote model must return one of these.
+const VALID_SCENE_IDS = ['cloud', 'canopy', 'dune', 'tundra', 'cliff'];
+
+// T4: local phrase-level negation — a negated keyword may not enter primary/secondary
+// nor leak into the scene-routing text.
+const NEGATORS = ['一点也不', '没什么', '不见得', '谈不上', '说不上', '并不', '不太', '没有', '毫无', '从不', '绝不', '未', '没', '不'];
+const NEG_SUFFIXES = ['不起来', '不上', '不了', '不住'];
+const NEG_PARTICLES = /[也，都还就真太的了地么而]+$/;
+
+function negatedAt(text, index, wordLength) {
+  const after = text.slice(index + wordLength, index + wordLength + 3);
+  if (NEG_SUFFIXES.some((suffix) => after.startsWith(suffix))) return true;
+  const before = text.slice(Math.max(0, index - 5), index);
+  for (const neg of NEGATORS) {
+    if (before.endsWith(neg)) return true;
+    if (NEG_PARTICLES.test(before) && before.replace(NEG_PARTICLES, '').endsWith(neg)) return true;
+  }
+  return false;
+}
+
+function keywordHits(text) {
+  const hits = [];
+  for (const entry of KEYWORDS) {
+    for (const word of entry.words) {
+      let from = 0;
+      while (from < text.length) {
+        const index = text.indexOf(word, from);
+        if (index === -1) break;
+        hits.push({
+          emotion: entry.emotion, word, index,
+          end: index + word.length,
+          negated: negatedAt(text, index, word.length),
+        });
+        from = index + Math.max(1, word.length);
+      }
+    }
+  }
+  return hits;
+}
+
+function stripNegatedFragments(text, hits) {
+  const positive = hits.filter((hit) => !hit.negated);
+  const blanked = hits
+    .filter((hit) => hit.negated)
+    .filter((hit) => !positive.some((p) => hit.index < p.end && p.index < hit.end))
+    .sort((a, b) => b.index - a.index);
+  let out = text;
+  for (const hit of blanked) {
+    out = out.slice(0, hit.index) + out.slice(hit.end);
+  }
+  return out;
+}
+
 function openVaultDB() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
@@ -155,8 +208,12 @@ export function getAIMode() {
 }
 
 function localInterpret(text = '', selectedEmotion = '') {
-  const source = `${text} ${selectedEmotion}`;
-  const matches = KEYWORDS.filter((entry) => entry.words.some((word) => source.includes(word)));
+  const hits = keywordHits(text);
+  const positive = hits.filter((hit) => !hit.negated);
+  const selectedEntry = selectedEmotion ? KEYWORDS.find((entry) => entry.emotion === selectedEmotion) : null;
+  // Emotion-level match order follows KEYWORDS order (unchanged); negated words never hit.
+  // A hand-picked emotion chip still counts as a match (selection is never "negated").
+  const matches = KEYWORDS.filter((entry) => entry === selectedEntry || positive.some((hit) => hit.emotion === entry.emotion));
   let primary = selectedEmotion || (matches[0] && matches[0].emotion) || '说不清';
   if (selectedEmotion && !KEYWORDS.some((entry) => entry.emotion === selectedEmotion)) primary = '说不清';
   const secondary = matches.filter((entry) => entry.emotion !== primary).slice(0, 2).map((entry) => entry.emotion);
@@ -174,11 +231,15 @@ function localInterpret(text = '', selectedEmotion = '') {
     valence: tone.valence, arousal: tone.arousal,
     context: contexts.slice(0, 3), confidence: matches.length ? 0.78 : 0.54,
     source: 'local', crisis: CRISIS_RE.test(text),
+    // Negation-aware text for the local scene fallback: negated fragments are removed.
+    sceneText: stripNegatedFragments(text, hits),
   };
 }
 
 function validateAI(data) {
   if (!data || typeof data !== 'object') throw new Error('Invalid AI response');
+  // T4: a missing or illegal sceneId must not be invented — fail into local-fallback.
+  if (!VALID_SCENE_IDS.includes(data.sceneId)) throw new Error('Invalid sceneId');
   const intensity = Number(data.intensity);
   return {
     primary: typeof data.primary === 'string' ? data.primary : '说不清',
@@ -188,6 +249,7 @@ function validateAI(data) {
     arousal: Number.isFinite(Number(data.arousal)) ? Number(data.arousal) : 0.1,
     context: Array.isArray(data.context) ? data.context.slice(0, 3) : [],
     confidence: Number.isFinite(Number(data.confidence)) ? Number(data.confidence) : 0.6,
+    sceneId: data.sceneId,
     source: 'remote', crisis: Boolean(data.crisis),
   };
 }
@@ -221,7 +283,7 @@ export async function interpretMood({ text = '', selectedEmotion = '', signal = 
         max_tokens: 220,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: '你是情绪天气翻译器。只输出 JSON：primary(开心/雀跃/平静/累/烦/难过/委屈/焦虑/孤独/愤怒/麻木/说不清), secondary(0-2个), intensity(1-5整数), valence(-1..1), arousal(0..1), context(0-3个), confidence(0..1)。不要输出原文摘录，不要建议，不要诊断。' },
+          { role: 'system', content: '你是情绪天气翻译器。只输出 JSON：primary(开心/雀跃/平静/累/烦/难过/委屈/焦虑/孤独/愤怒/麻木/说不清), secondary(0-2个), intensity(1-5整数), valence(-1..1), arousal(0..1), context(0-3个), confidence(0..1), sceneId(必填，只能取 cloud|canopy|dune|tundra|cliff 之一，按情绪与叙事选择观测站：cloud=云台，开阔释然；canopy=树冠，关系与陪伴；dune=沙丘，自由与旷野；tundra=苔原，疲惫与冷寂；cliff=海崖，边界与告别)。不要输出原文摘录，不要建议，不要诊断。' },
           { role: 'user', content: `用户选择的情绪：${selectedEmotion || '无'}\n用户的话：${text || '（没有文字）'}` },
         ],
       }),
