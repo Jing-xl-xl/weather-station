@@ -2495,3 +2495,153 @@ body[data-variant="snow"] .home-entry-btn:hover {
 @media (max-width: 640px) {
   .home-panel { right: 18px; left: 18px; width: auto; bottom: 120px; }
 }
+
+/* T6A: keyboard focus visibility (compensates legacy outline:none) */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid #2f6d68;
+  outline-offset: 2px;
+}
+body[data-variant="rain"] :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible,
+body[data-variant="storm"] :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible,
+body[data-variant="snow"] :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline-color: #f5d79b;
+}
+.mood-text:focus-visible,
+.mood-note:focus-visible,
+.settings-field input:focus-visible,
+.settings-field select:focus-visible {
+  outline: 2px solid #2f6d68;
+  outline-offset: 2px;
+  border-color: rgba(47, 109, 104, 0.55);
+}
+.weather-slider:focus-visible,
+.mood-slider:focus-visible,
+#time-range:focus-visible {
+  outline: 2px solid #2f6d68;
+  outline-offset: 3px;
+}
+
+/* T6A: sheet handle is a real drag affordance */
+.sheet-handle {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  padding: 12px 0;
+  background-clip: content-box;
+}
+.sheet-handle:active { cursor: grabbing; }
+
+/* T6A: touch targets — at least 44x44 CSS px on narrow viewports */
+@media (max-width: 480px) {
+  .sheet-close,
+  .home-panel-close,
+  .signed-card-close,
+  .scene-menu-close {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sheet-cancel,
+  .sheet-save,
+  .ai-analyze,
+  .mood-weather,
+  .emotion-chip,
+  .mood-tag,
+  .home-entry-btn,
+  .time-pill,
+  .scene-current,
+  .scene-option,
+  .time-presets button,
+  .time-auto-btn,
+  .variant-link,
+  .library-tab,
+  .card-filters button,
+  .card-toolbar button,
+  .settings-actions button,
+  .backup-actions button,
+  .usage-head button,
+  .archive-entry-row,
+  .card-detail-entry,
+  .entry-detail-actions button,
+  .signed-card-actions button,
+  .install-app-btn,
+  .record-btn,
+  .archive-entry,
+  .export-card,
+  .weather-auto,
+  .add-tray button,
+  .add-btn,
+  .settings-btn,
+  .sound-btn,
+  .rotate-btn,
+  #record-btn,
+  #ai-test,
+  #ai-clear,
+  #backup-export,
+  #backup-plain,
+  #backup-import,
+  #offline-download,
+  #offline-clear,
+  #usage-clear,
+  #local-notice-dismiss,
+  .tray-close {
+    min-height: 44px;
+    min-width: 44px;
+    box-sizing: border-box;
+  }
+  .archive-entry-row {
+    min-height: 56px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .home-entry-btn { padding: 12px 14px; }
+  .variant-link { padding: 12px 8px; text-align: center; }
+  .emotion-chip { padding: 12px 12px; }
+  .mood-tag { padding: 12px 10px; }
+  .library-tab { padding: 12px 10px; }
+  .weather-slider,
+  .mood-slider,
+  #time-range {
+    min-height: 44px;
+    height: 44px;
+  }
+  .settings-field input,
+  .settings-field select,
+  .library-search,
+  .card-search,
+  .card-sort,
+  .archive-filters select {
+    min-height: 44px;
+  }
+  .sheet-label + .mood-text,
+  .mood-text,
+  .mood-note {
+    min-height: 48px;
+  }
+}
+
+/* T6A fixes: hidden must win over any author display override (dead mobile toggle, trays, panels) */
+[hidden] { display: none !important; }
+
+/* T6A fixes: 390px hit targets missed earlier — date input and scene-menu close */
+@media (max-width: 480px) {
+  #scene-menu-close,
+  .scene-menu-close {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #mood-date,
+  .mood-date-input {
+    min-height: 44px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    font-size: 12px;
+    padding: 10px 12px;
+  }
+}

@@ -4514,11 +4514,163 @@ async function downloadFullOfflineDeck() {
   }
 }
 
+// ---------- T6A: unified modal stack (aria/inert sync + focus trap + top-only close) ----------
+const MODAL_ORDER = ['mood-sheet', 'archive-drawer', 'settings-drawer', 'entry-detail', 'card-detail', 'signed-card-modal'];
+const BACKGROUND_ROOTS = ['#app', '.hud', '#archive-entry', '#record-dock', '#home-entries', '.home-panel'];
+const modalStack = [];
+const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function modalById(id) {
+  return typeof id === 'string' ? document.getElementById(id) : id;
+}
+function isElementFocusable(el) {
+  return Boolean(el) && el.isConnected && !el.hasAttribute('disabled') && el.getClientRects().length > 0
+    && !el.closest('[inert]') && el.getAttribute('aria-hidden') !== 'true';
+}
+function focusablesIn(root) {
+  if (!root) return [];
+  return [...root.querySelectorAll(FOCUSABLE_SELECTOR)].filter(isElementFocusable);
+}
+function focusFallback() {
+  return [
+    document.querySelector('#record-btn'),
+    document.querySelector('#archive-entry'),
+    document.querySelector('#home-entries .home-entry-btn'),
+    document.querySelector('#settings-btn'),
+  ].find(isElementFocusable) || document.body;
+}
 function setPanelInert(panel, inert) {
   if (!panel) return;
   panel.inert = inert;
   panel.toggleAttribute('inert', inert);
+  panel.setAttribute('aria-hidden', inert ? 'true' : 'false');
 }
+function syncModalChrome() {
+  const top = modalStack[modalStack.length - 1];
+  for (const frame of modalStack) {
+    setPanelInert(frame.el, frame !== top);
+  }
+  for (const id of MODAL_ORDER) {
+    const el = modalById(id);
+    if (el && !modalStack.some((frame) => frame.el === el)) setPanelInert(el, true);
+  }
+  const anyOpen = modalStack.length > 0;
+  for (const sel of BACKGROUND_ROOTS) {
+    document.querySelectorAll(sel).forEach((el) => {
+      el.inert = anyOpen;
+      el.toggleAttribute('inert', anyOpen);
+    });
+  }
+  document.body.classList.toggle('modal-open', modalStack.some((frame) => ['mood-sheet', 'archive-drawer', 'settings-drawer'].includes(frame.id)));
+}
+function prepareFocusLanding() {
+  // Re-enable whatever will receive focus BEFORE we move focus there.
+  const newTop = modalStack[modalStack.length - 1];
+  if (newTop) {
+    setPanelInert(newTop.el, false);
+    return;
+  }
+  for (const sel of BACKGROUND_ROOTS) {
+    document.querySelectorAll(sel).forEach((el) => {
+      el.inert = false;
+      el.removeAttribute('inert');
+    });
+  }
+}
+function openModalLayer(id, { opener = null, initialFocus = null, focusDelay = 80 } = {}) {
+  const el = modalById(id);
+  if (!el) return null;
+  const existing = modalStack.find((frame) => frame.el === el);
+  if (existing) return existing;
+  const frame = {
+    id: typeof id === 'string' ? id : el.id,
+    el,
+    opener: opener && opener.isConnected ? opener : document.activeElement,
+    initialFocus,
+  };
+  modalStack.push(frame);
+  syncModalChrome();
+  setTimeout(() => {
+    if (!modalStack.includes(frame)) return;
+    const target = (typeof initialFocus === 'function' ? initialFocus(el) : (initialFocus ? el.querySelector(initialFocus) : null))
+      || focusablesIn(el)[0]
+      || el;
+    if (target === el && !el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+    if (target && typeof target.focus === 'function') target.focus();
+  }, focusDelay);
+  return frame;
+}
+function closeModalLayer(id, { restoreFocus = true, keepClass = false } = {}) {
+  const el = modalById(id);
+  const index = modalStack.findIndex((frame) => frame.el === el);
+  if (index === -1) return null;
+  const [frame] = modalStack.splice(index, 1);
+  const newTop = modalStack[modalStack.length - 1];
+  // Re-enable the landing zone first (Chrome: never park focus inside a node that is
+  // about to be aria-hidden, and never leave focus on a still-inert background).
+  prepareFocusLanding();
+  if (restoreFocus) {
+    const opener = frame.opener;
+    let target = null;
+    if (newTop) {
+      target = (opener && newTop.el.contains(opener) && isElementFocusable(opener)) ? opener
+        : (focusablesIn(newTop.el)[0] || newTop.el);
+    } else {
+      target = (opener && isElementFocusable(opener)) ? opener : focusFallback();
+    }
+    if (target === frame.el) target = focusFallback();
+    if (target && typeof target.focus === 'function') {
+      if (target === newTop?.el && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+      target.focus();
+    }
+  }
+  if (!keepClass) frame.el.classList.remove('is-open');
+  syncModalChrome();
+  return frame;
+}
+function topModalId() {
+  return modalStack.length ? modalStack[modalStack.length - 1].id : null;
+}
+function closeTopModal() {
+  switch (topModalId()) {
+    case 'signed-card-modal': hideSignedCard(); return true;
+    case 'entry-detail': closeEntryDetail(); return true;
+    case 'card-detail': closeCardDetail(); return true;
+    case 'mood-sheet': closeMoodSheet(); return true;
+    case 'archive-drawer': closeArchive(); return true;
+    case 'settings-drawer': closeSettings(); return true;
+    default: return false;
+  }
+}
+function trapModalFocus(event) {
+  if (event.key !== 'Tab' || modalStack.length === 0) return;
+  const top = modalStack[modalStack.length - 1].el;
+  const items = focusablesIn(top);
+  if (!items.length) {
+    event.preventDefault();
+    if (top && typeof top.focus === 'function') {
+      if (!top.hasAttribute('tabindex')) top.setAttribute('tabindex', '-1');
+      top.focus();
+    }
+    return;
+  }
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  if (!top.contains(active)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+    return;
+  }
+  if (event.shiftKey && active === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+document.addEventListener('keydown', trapModalFocus, true);
 
 async function openSettings() {
   if (!settingsDrawer) return;
@@ -4532,21 +4684,17 @@ async function openSettings() {
   if (settingsStatusEl) settingsStatusEl.textContent = '';
   showOverlay();
   overlayEl.classList.add('is-open');
-  setPanelInert(settingsDrawer, false);
+  openModalLayer('settings-drawer', { opener: settingsBtn, initialFocus: '#ai-key-input' });
   settingsDrawer.classList.add('is-open');
   settingsOpen = true;
-  document.body.classList.add('modal-open');
 }
 function closeSettings() {
   if (!settingsOpen) return;
   settingsOpen = false;
-  setPanelInert(settingsDrawer, true);
-  settingsDrawer.classList.remove('is-open');
+  closeModalLayer('settings-drawer');
   overlayEl.classList.remove('is-open');
-  document.body.classList.remove('modal-open');
   if (aiKeyInput) aiKeyInput.value = '';
   scheduleOverlayHide();
-  setTimeout(() => { if (settingsBtn) settingsBtn.focus(); }, 340);
 }
 function readSettingsFields() {
   return {
@@ -4648,12 +4796,14 @@ function openMoodSheet(entry = null, options = {}) {
   if (currentAI) renderAIResult(currentAI, false);
   showOverlay();
   overlayEl.classList.add('is-open');
-  setPanelInert(moodSheet, false);
+  openModalLayer('mood-sheet', {
+    opener: options.opener || recordBtn,
+    initialFocus: '#sheet-close',
+    focusDelay: 320,
+  });
   moodSheet.classList.add('is-open');
   sheetOpen = true;
-  document.body.classList.add('modal-open');
   updateProductUI();
-  setTimeout(() => sheetClose && sheetClose.focus(), 320);
 }
 function closeMoodSheet({ restore = true } = {}) {
   if (!sheetOpen) return;
@@ -4669,12 +4819,9 @@ function closeMoodSheet({ restore = true } = {}) {
   preSheetView = null;
   editOriginal = null;
   editingMoodId = null;
-  setPanelInert(moodSheet, true);
-  moodSheet.classList.remove('is-open');
+  closeModalLayer('mood-sheet');
   overlayEl.classList.remove('is-open');
-  document.body.classList.remove('modal-open');
   scheduleOverlayHide();
-  setTimeout(() => { if (recordBtn) recordBtn.focus(); }, 240);
 }
 function captureCardTheme() {
   const root = getComputedStyle(document.documentElement);
@@ -4779,9 +4926,7 @@ function tomorrowLineFor(entry) {
 
 function hideSignedCard() {
   if (!signedCardModal) return;
-  setPanelInert(signedCardModal, true);
-  signedCardModal.classList.remove('is-open');
-  signedCardModal.setAttribute('aria-hidden', 'true');
+  closeModalLayer('signed-card-modal');
 }
 async function showSignedCard(entry) {
   if (!signedCardModal || !signedCardImage) return;
@@ -4793,13 +4938,12 @@ async function showSignedCard(entry) {
     const canvas = drawCardFront(entry, cardArt);
     signedCardDataUrl = canvas.toDataURL('image/png');
     signedCardImage.src = signedCardDataUrl;
-    setPanelInert(signedCardModal, false);
     if (signedCardDownload) {
       signedCardDownload.disabled = !signedCardHighRes;
       signedCardDownload.textContent = signedCardHighRes ? '保存签牌' : '联网后保存高清';
     }
     signedCardModal.classList.add('is-open');
-    signedCardModal.setAttribute('aria-hidden', 'false');
+    openModalLayer('signed-card-modal', { opener: recordBtn, initialFocus: '#signed-card-close' });
   } catch (error) {
     showToast('签牌生成失败，请重试');
   }
@@ -5058,7 +5202,7 @@ function renderCardCollection({ animate = false } = {}) {
     tile.appendChild(meta);
     tile.addEventListener('click', () => {
       if (!unlock) { showToast('这张卡还没有收集'); return; }
-      openCardDetail(card);
+      openCardDetail(card, { opener: tile });
     });
     cardGrid.appendChild(tile);
   });
@@ -5144,7 +5288,7 @@ function renderArchive() {
       arrow.className = 'archive-entry-icon';
       arrow.textContent = '→';
       row.append(time, body, arrow);
-      row.addEventListener('click', () => openEntryDetail(entry));
+      row.addEventListener('click', () => openEntryDetail(entry, { opener: row }));
       group.appendChild(row);
     }
     archiveListEl.appendChild(group);
@@ -5162,7 +5306,7 @@ function renderArchive() {
   }
   if (libraryCardCount) libraryCardCount.textContent = String(getCollectedCards().length);
 }
-function openEntryDetail(entry) {
+function openEntryDetail(entry, options = {}) {
   if (!entry || !entryDetail) return;
   currentDetailEntry = entry;
   if (entryDetailDate) entryDetailDate.textContent = `${formatMoodDate(entry.date)} · ${entryTimeLabel(entry)}`;
@@ -5182,18 +5326,18 @@ function openEntryDetail(entry) {
     const card = cardFor(entry);
     if (card) entryDetailCardPreview.appendChild(cardFaceElement(card));
   }
-  setPanelInert(entryDetail, false);
   entryDetail.classList.add('is-open');
-  entryDetail.setAttribute('aria-hidden', 'false');
+  openModalLayer('entry-detail', {
+    opener: options.opener || document.activeElement,
+    initialFocus: '#entry-detail-close',
+  });
 }
 function closeEntryDetail() {
   if (!entryDetail) return;
-  setPanelInert(entryDetail, true);
-  entryDetail.classList.remove('is-open');
-  entryDetail.setAttribute('aria-hidden', 'true');
+  closeModalLayer('entry-detail');
   currentDetailEntry = null;
 }
-function openCardDetail(card) {
+function openCardDetail(card, options = {}) {
   if (!card || !cardDetail) return;
   currentDetailCard = card;
   const unlock = cardUnlocks[card.id] || {};
@@ -5220,22 +5364,24 @@ function openCardDetail(card) {
       arrow.textContent = '→';
       row.append(time, text, arrow);
       row.addEventListener('click', () => {
+        // Return focus after the nested entry closes to the tile that opened card-detail.
+        const backTile = (typeof modalStack !== 'undefined' && modalStack.find((frame) => frame.id === 'card-detail')?.opener) || row;
         closeCardDetail();
-        openEntryDetail(entry);
+        openEntryDetail(entry, { opener: backTile });
       });
       cardDetailEntries.appendChild(row);
     }
   }
   if (cardFavoriteBtn) cardFavoriteBtn.textContent = unlock.favorite ? '★ 已收藏' : '收藏';
-  setPanelInert(cardDetail, false);
   cardDetail.classList.add('is-open');
-  cardDetail.setAttribute('aria-hidden', 'false');
+  openModalLayer('card-detail', {
+    opener: options.opener || document.activeElement,
+    initialFocus: '#card-detail-close',
+  });
 }
 function closeCardDetail() {
   if (!cardDetail) return;
-  setPanelInert(cardDetail, true);
-  cardDetail.classList.remove('is-open');
-  cardDetail.setAttribute('aria-hidden', 'true');
+  closeModalLayer('card-detail');
   currentDetailCard = null;
 }
 async function exportCardForEntry(entry) {
@@ -5874,10 +6020,12 @@ function openArchive() {
   renderCardCollection();
   showOverlay();
   overlayEl.classList.add('is-open');
-  setPanelInert(archiveDrawer, false);
+  openModalLayer('archive-drawer', {
+    opener: archiveEntryBtn,
+    initialFocus: () => focusablesIn(archiveDrawer)[0] || archiveDrawer.querySelector('#archive-close'),
+  });
   archiveDrawer.classList.add('is-open');
   archiveOpen = true;
-  document.body.classList.add('modal-open');
   updateProductUI();
   switchLibraryTab(activeLibraryTab);
 }
@@ -5885,12 +6033,9 @@ function openArchive() {
 function closeArchive() {
   if (!archiveOpen) return;
   archiveOpen = false;
-  setPanelInert(archiveDrawer, true);
-  archiveDrawer.classList.remove('is-open');
+  closeModalLayer('archive-drawer');
   overlayEl.classList.remove('is-open');
-  document.body.classList.remove('modal-open');
   scheduleOverlayHide();
-  setTimeout(() => { if (archiveEntryBtn) archiveEntryBtn.focus(); }, 340);
 }
 function previewArchiveEntry(entry) {
   viewingMoodId = entry.id;
@@ -6711,13 +6856,6 @@ document.addEventListener('click', () => {
   timePill?.setAttribute('aria-expanded', 'false');
 });
 applyTimeUI();
-const mobileWeatherToggle = document.querySelector('#mobile-weather-toggle');
-if (mobileWeatherToggle) mobileWeatherToggle.addEventListener('click', () => {
-  const panel = document.querySelector('.hud-right');
-  if (!panel) return;
-  panel.classList.toggle('is-mobile-open');
-  mobileWeatherToggle.textContent = panel.classList.contains('is-mobile-open') ? '收起' : '天气';
-});
 // T5: home secondary panels — weather presets / decor tools / more (sound, reset, settings).
 const homePanels = {
   'weather-panel': document.querySelector('#weather-panel'),
@@ -6984,8 +7122,10 @@ if (entryReturnBtn) entryReturnBtn.addEventListener('click', () => {
 if (entryEditBtn) entryEditBtn.addEventListener('click', () => {
   if (!currentDetailEntry) return;
   const entry = currentDetailEntry;
+  // Focus after the edit sheet closes should land on the archive row that opened the detail.
+  const backRow = modalStack.find((frame) => frame.id === 'entry-detail')?.opener || entryEditBtn;
   closeEntryDetail();
-  openMoodSheet(entry);
+  openMoodSheet(entry, { opener: backRow });
 });
 if (entryCardBtn) entryCardBtn.addEventListener('click', () => {
   if (currentDetailEntry) exportCardForEntry(currentDetailEntry);
@@ -7055,6 +7195,46 @@ if (moodDateInput) moodDateInput.addEventListener('change', () => {
 if (sheetClose) sheetClose.addEventListener('click', closeMoodSheet);
 if (sheetCancel) sheetCancel.addEventListener('click', closeMoodSheet);
 if (sheetSave) sheetSave.addEventListener('click', saveMood);
+// T6A: the sheet handle is a real pointer/touch drag-to-close (threshold + pointercancel),
+// not a decorative fake. Keyboard users still close via Esc / 关闭 / 取消.
+const sheetHandleEl = document.querySelector('.sheet-handle');
+if (sheetHandleEl && moodSheet) {
+  const DRAG_CLOSE_THRESHOLD = 96;
+  let handleDrag = null;
+  const endHandleDrag = (event) => {
+    if (!handleDrag) return;
+    const dy = Math.max(0, event.clientY - handleDrag.y);
+    try { sheetHandleEl.releasePointerCapture?.(event.pointerId); } catch (e) {}
+    handleDrag = null;
+    moodSheet.style.transform = '';
+    if (dy > DRAG_CLOSE_THRESHOLD) closeMoodSheet();
+  };
+  sheetHandleEl.addEventListener('pointerdown', (event) => {
+    if (!sheetOpen) return;
+    event.preventDefault();
+    handleDrag = { y: event.clientY, pointerId: event.pointerId };
+    try { sheetHandleEl.setPointerCapture?.(event.pointerId); } catch (e) {}
+  });
+  sheetHandleEl.addEventListener('pointermove', (event) => {
+    if (!handleDrag) return;
+    event.preventDefault();
+    const dy = Math.max(0, event.clientY - handleDrag.y);
+    moodSheet.style.transform = `translateY(${Math.min(dy, 240)}px)`;
+  });
+  sheetHandleEl.addEventListener('pointerup', endHandleDrag);
+  sheetHandleEl.addEventListener('pointercancel', (event) => {
+    if (!handleDrag) return;
+    handleDrag = null;
+    moodSheet.style.transform = '';
+    try { sheetHandleEl.releasePointerCapture?.(event.pointerId); } catch (e) {}
+  });
+  sheetHandleEl.addEventListener('lostpointercapture', () => {
+    if (handleDrag) {
+      handleDrag = null;
+      moodSheet.style.transform = '';
+    }
+  });
+}
 if (aiAnalyzeBtn) aiAnalyzeBtn.addEventListener('click', analyzeMood);
 if (moodTextEl) moodTextEl.addEventListener('input', () => {
   bumpDraft();
@@ -7062,18 +7242,14 @@ if (moodTextEl) moodTextEl.addEventListener('input', () => {
 });
 if (archiveClose) archiveClose.addEventListener('click', closeArchive);
 if (overlayEl) overlayEl.addEventListener('click', () => {
-  if (signedCardModal?.classList.contains('is-open')) hideSignedCard();
-  else if (sheetOpen) closeMoodSheet();
-  else if (archiveOpen) closeArchive();
-  else if (settingsOpen) closeSettings();
+  // T6A: backdrop closes only the top-most modal layer.
+  if (closeTopModal()) return;
 });
 window.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
-  if (signedCardModal?.classList.contains('is-open')) hideSignedCard();
-  else if (sheetOpen) closeMoodSheet();
-  else if (archiveOpen) closeArchive();
-  else if (settingsOpen) closeSettings();
-  else closeHomePanels();
+  // T6A: Escape closes only the top-most modal layer; home panels only when none are open.
+  if (closeTopModal()) return;
+  closeHomePanels();
 });
 
 // ---------- Add component tray (drag ghost -> slot) ----------

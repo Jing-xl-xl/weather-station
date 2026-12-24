@@ -30,7 +30,7 @@ const morePanel = html.slice(html.indexOf('id="more-panel"'), html.indexOf('clas
 assert.ok(morePanel.includes('class="sound-btn"') && morePanel.includes('class="rotate-btn"') && morePanel.includes('id="settings-btn"'), 'sound/reset/settings live in the more panel');
 assert.ok(morePanel.includes('拖拽旋转'), 'drag hint lives in the more panel, not on the home screen');
 assert.ok(!html.includes('AI ⚙'), 'entry/labels carry no AI badge');
-assert.match(html, /id="mobile-weather-toggle"[^>]*hidden/, 'legacy mobile toggle hidden');
+assert.ok(!html.includes('mobile-weather-toggle'), 'legacy mobile weather toggle removed (T5 three-entry home)');
 
 // Panels are hidden by default.
 for (const id of ['weather-panel', 'decor-panel', 'more-panel']) {

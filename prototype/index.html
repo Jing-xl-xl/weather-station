@@ -36,7 +36,6 @@
     <div id="scene-veil" aria-hidden="true"></div>
     <div id="scene-grade" aria-hidden="true"></div>
     <div id="time-grade" aria-hidden="true"></div>
-    <button class="mobile-weather-toggle" id="mobile-weather-toggle" type="button" hidden>天气</button>
     <div id="intro-veil">
       <div class="intro-seam" aria-hidden="true"></div>
       <div class="intro-lid top" aria-hidden="true"><span class="intro-lid-edge"></span></div>
@@ -256,9 +255,9 @@
         </div>
       </div>
     </section>
-    <section class="signed-card-modal" id="signed-card-modal" aria-hidden="true" inert>
+    <section class="signed-card-modal" id="signed-card-modal" role="dialog" aria-modal="true" aria-label="天气签牌" aria-hidden="true" inert>
       <div class="signed-card-backdrop" id="signed-card-backdrop"></div>
-      <div class="signed-card-panel" role="dialog" aria-modal="true" aria-label="天气签牌">
+      <div class="signed-card-panel">
         <button class="signed-card-close" id="signed-card-close" type="button" aria-label="关闭">×</button>
         <img class="signed-card-image" id="signed-card-image" alt="天气台签牌">
         <div class="signed-card-actions">
