@@ -192,8 +192,9 @@ function validateAI(data) {
   };
 }
 
-export async function interpretMood({ text = '', selectedEmotion = '' } = {}) {
+export async function interpretMood({ text = '', selectedEmotion = '', signal = null } = {}) {
   await hydrateAIConfig();
+  if (signal?.aborted) return { source: 'aborted', aborted: true };
   const config = getAIConfig();
   if (!config.apiKey || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
     return localInterpret(text, selectedEmotion);
@@ -203,8 +204,13 @@ export async function interpretMood({ text = '', selectedEmotion = '' } = {}) {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${config.apiKey}`,
   };
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
   try {
-    const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     const response = await fetch(endpoint, {
       method: 'POST',
@@ -231,8 +237,24 @@ export async function interpretMood({ text = '', selectedEmotion = '' } = {}) {
     validated.crisis = validated.crisis || CRISIS_RE.test(text);
     return validated;
   } catch (error) {
+    // An externally aborted request must never look like an analysis result.
+    if (signal?.aborted) return { source: 'aborted', aborted: true };
     return { ...localInterpret(text, selectedEmotion), source: 'local-fallback', error: String(error) };
+  } finally {
+    if (signal) signal.removeEventListener('abort', onExternalAbort);
   }
+}
+
+// T3: binding + freshness helpers for analysis results (pure).
+export function bindingMatches(binding, text, emotion) {
+  return Boolean(binding) && binding.text === text && binding.emotion === emotion;
+}
+
+export function analysisTokenValid(record, live) {
+  return Boolean(record)
+    && record.epoch === live.epoch
+    && record.seq === live.seq
+    && record.token === live.token;
 }
 
 export async function testAIConnection() {

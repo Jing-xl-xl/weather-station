@@ -3,7 +3,7 @@ import { buildCanopyScene } from './scenes/canopy.js';
 import { buildDuneScene } from './scenes/dune.js';
 import { buildTundraScene } from './scenes/tundra.js';
 import { buildCliffScene } from './scenes/cliff.js';
-import { interpretMood, weatherForMood, EMOTION_LIST, getAIConfig, saveAIConfig, clearAIConfig, getAIMode, testAIConnection, generateReportNarrative, hydrateAIConfig } from './aiClient.js';
+import { interpretMood, weatherForMood, EMOTION_LIST, getAIConfig, saveAIConfig, clearAIConfig, getAIMode, testAIConnection, generateReportNarrative, hydrateAIConfig, bindingMatches, analysisTokenValid } from './aiClient.js';
 import { CARD_CATALOG, CARD_MAP, CARD_SCENES, CARD_WEATHERS, CARD_PHASES, CARD_TOTAL, cardIdFor, cardFor } from './cards.js';
 import { persistSnapshot, hydratePrimaryData, requestPersistentStorage, currentSnapshot, saveCurrentView, loadCurrentView, viewFromEntry, editIdentityUnchanged, KEYS as STORAGE_KEYS } from './storage.js';
 
@@ -321,6 +321,8 @@ function renderWeatherControls() {
     input.addEventListener('input', () => {
       const v = parseFloat(input.value);
       weatherValues[state.weather][control.id] = v;
+      // T3: a hand-dragged weather slider marks hand-ownership of the weather dimension.
+      userWeatherPick = state.weather;
       value.textContent = `${Math.round(v * 100)}%`;
       syncWeatherControlInputs(control.id, v);
       applyWeatherControls();
@@ -3599,6 +3601,8 @@ window.addEventListener('resize', () => {
 document.querySelectorAll(".variant-link").forEach((a) => {
   a.addEventListener("click", (event) => {
     event.preventDefault();
+    // T3: HUD weather preset marks hand-ownership of the weather dimension for the current view.
+    userWeatherPick = a.dataset.variant;
     setWeather(a.dataset.variant);
   });
 });
@@ -3744,8 +3748,15 @@ let sheetOpen = false;
 let archiveOpen = false;
 let selectedEmotion = '';
 let currentAI = null;
-let analyzing = false;
+let aiBinding = null;
 let autoAnalyzeTimer = null;
+let sheetEpoch = 0;
+let draftSeq = 0;
+let requestToken = 0;
+let analyzeController = null;
+// T3: value-tied hand-pick ownership (survives sheet open/close; stale when live value diverges).
+let userScenePick = null;
+let userWeatherPick = null;
 let settingsOpen = false;
 let currentEntryDate = localDateKey();
 let currentDetailEntry = null;
@@ -3965,6 +3976,8 @@ function renderSheetWeather() {
     btn.className = 'mood-weather' + (state.weather === key ? ' is-active' : '');
     btn.textContent = variant.label;
     btn.addEventListener('click', () => {
+      // T3: a hand-picked weather preset marks hand-ownership of the weather dimension.
+      userWeatherPick = key;
       if (state.weather !== key) setWeather(key);
       renderSheetWeather();
       renderMoodControls();
@@ -3997,6 +4010,8 @@ function renderMoodControls() {
     input.addEventListener('input', () => {
       const v = parseFloat(input.value);
       weatherValues[state.weather][control.id] = v;
+      // T3: a hand-dragged weather slider marks hand-ownership of the weather dimension.
+      userWeatherPick = state.weather;
       value.textContent = `${Math.round(v * 100)}%`;
       syncWeatherControlInputs(control.id, v);
       applyWeatherControls();
@@ -4028,9 +4043,9 @@ function renderEmotionChips() {
     btn.textContent = emotion;
     btn.addEventListener('click', () => {
       selectedEmotion = selectedEmotion === emotion ? '' : emotion;
+      bumpDraft();
       renderEmotionChips();
       scheduleAutoAnalyze();
-      if (aiAnalyzeBtn) aiAnalyzeBtn.disabled = analyzing || (!moodTextEl.value.trim() && !selectedEmotion);
     });
     emotionChipsEl.appendChild(btn);
   }
@@ -4069,60 +4084,93 @@ function renderAIResult(ai, applyWeather = true) {
   }
   if (applyWeather) {
     const weather = weatherForMood(ai.primary);
-    const t = Math.max(0, Math.min(1, (ai.intensity - 1) / 4));
-    const arousal = Math.max(0, Math.min(1, Number(ai.arousal) || 0.3));
-    const values = weatherValues[weather];
-    const assign = (id, value) => { values[id] = Math.max(0, Math.min(1, value)); };
-    if (weather === 'classic') {
-      assign('sun', 0.58 + t * 0.36);
-      assign('haze', 0.22 + (1 - t) * 0.25);
-    } else if (weather === 'cloudy') {
-      assign('cloud', 0.38 + t * 0.52);
-      assign('soft', 0.4 + (1 - t) * 0.25);
-    } else if (weather === 'overcast') {
-      assign('gloom', 0.42 + t * 0.5);
-      assign('haze', 0.3 + (1 - t) * 0.22);
-    } else if (weather === 'rain') {
-      assign('rain', 0.3 + t * 0.65);
-      assign('wet', 0.32 + t * 0.58);
-      assign('wind', 0.18 + arousal * 0.42);
-      assign('mist', 0.2 + (1 - t) * 0.2);
-    } else if (weather === 'storm') {
-      assign('rain', 0.45 + t * 0.5);
-      assign('wind', 0.35 + arousal * 0.45);
-      assign('lightning', 0.25 + t * 0.7);
-      assign('thunder', 0.3 + t * 0.6);
-    } else if (weather === 'fog') {
-      assign('density', 0.38 + t * 0.55);
-      assign('height', 0.38 + t * 0.35);
-      assign('drift', 0.2 + arousal * 0.4);
-    } else if (weather === 'snow') {
-      assign('snow', 0.32 + t * 0.65);
-      assign('accum', 0.32 + t * 0.62);
-      assign('wind', 0.16 + arousal * 0.35);
-    } else if (weather === 'wind') {
-      assign('wind', 0.42 + t * 0.55);
-      assign('gust', 0.32 + arousal * 0.5);
+    // T3: a hand-picked weather (preset/slider) owns the weather dimension.
+    if (!weatherPickActive()) {
+      const t = Math.max(0, Math.min(1, (ai.intensity - 1) / 4));
+      const arousal = Math.max(0, Math.min(1, Number(ai.arousal) || 0.3));
+      const values = weatherValues[weather];
+      const assign = (id, value) => { values[id] = Math.max(0, Math.min(1, value)); };
+      if (weather === 'classic') {
+        assign('sun', 0.58 + t * 0.36);
+        assign('haze', 0.22 + (1 - t) * 0.25);
+      } else if (weather === 'cloudy') {
+        assign('cloud', 0.38 + t * 0.52);
+        assign('soft', 0.4 + (1 - t) * 0.25);
+      } else if (weather === 'overcast') {
+        assign('gloom', 0.42 + t * 0.5);
+        assign('haze', 0.3 + (1 - t) * 0.22);
+      } else if (weather === 'rain') {
+        assign('rain', 0.3 + t * 0.65);
+        assign('wet', 0.32 + t * 0.58);
+        assign('wind', 0.18 + arousal * 0.42);
+        assign('mist', 0.2 + (1 - t) * 0.2);
+      } else if (weather === 'storm') {
+        assign('rain', 0.45 + t * 0.5);
+        assign('wind', 0.35 + arousal * 0.45);
+        assign('lightning', 0.25 + t * 0.7);
+        assign('thunder', 0.3 + t * 0.6);
+      } else if (weather === 'fog') {
+        assign('density', 0.38 + t * 0.55);
+        assign('height', 0.38 + t * 0.35);
+        assign('drift', 0.2 + arousal * 0.4);
+      } else if (weather === 'snow') {
+        assign('snow', 0.32 + t * 0.65);
+        assign('accum', 0.32 + t * 0.62);
+        assign('wind', 0.16 + arousal * 0.35);
+      } else if (weather === 'wind') {
+        assign('wind', 0.42 + t * 0.55);
+        assign('gust', 0.32 + arousal * 0.5);
+      }
+      const mapping = document.createElement('div');
+      mapping.className = 'ai-context';
+      mapping.textContent = `→ ${VARIANTS[weather].label} · ${Math.round((values[WEATHER_CONTROLS[weather][0].id] || 0) * 100)}%`;
+      aiResultEl.appendChild(mapping);
+      if (state.weather !== weather) setWeather(weather);
+      else {
+        renderSheetWeather();
+        renderMoodControls();
+        applyWeatherControls();
+      }
+      renderWeatherControls();
     }
-    const mapping = document.createElement('div');
-    mapping.className = 'ai-context';
-    mapping.textContent = `→ ${VARIANTS[weather].label} · ${Math.round((values[WEATHER_CONTROLS[weather][0].id] || 0) * 100)}%`;
-    aiResultEl.appendChild(mapping);
-    if (state.weather !== weather) setWeather(weather);
-    else {
-      renderSheetWeather();
-      renderMoodControls();
-      applyWeatherControls();
-    }
-    renderWeatherControls();
     const suggestedScene = sceneForMood(ai, moodTextEl ? moodTextEl.value : '');
-    if (suggestedScene && suggestedScene !== state.scene) switchScene(suggestedScene);
-    const match = document.createElement('div');
-    match.className = 'ai-match';
-    const matchName = document.createElement('b');
-    matchName.textContent = `${SCENES[suggestedScene || state.scene]?.label || '云台'} · ${VARIANTS[weather]?.label || '天气'}`;
-    match.append('AI 已匹配：', matchName, Object.assign(document.createElement('span'), { textContent: '保存记录即确认' }));
-    aiResultEl.appendChild(match);
+    // T3: a hand-picked scene owns the scene dimension; analysis must not switch away.
+    if (!scenePickActive() && suggestedScene && suggestedScene !== state.scene) switchScene(suggestedScene);
+    // T3: never claim an override of a dimension the user picked by hand.
+    if (!scenePickActive() && !weatherPickActive()) {
+      const match = document.createElement('div');
+      match.className = 'ai-match';
+      const matchName = document.createElement('b');
+      matchName.textContent = `${SCENES[suggestedScene || state.scene]?.label || '云台'} · ${VARIANTS[weather]?.label || '天气'}`;
+      match.append('AI 已匹配：', matchName, Object.assign(document.createElement('span'), { textContent: '保存记录即确认' }));
+      aiResultEl.appendChild(match);
+    }
+  }
+}
+// T3: draft-version bump — any text/emotion change invalidates the old analysis result.
+function bumpDraft() {
+  draftSeq += 1;
+  currentAI = null;
+  aiBinding = null;
+  if (autoAnalyzeTimer) { clearTimeout(autoAnalyzeTimer); autoAnalyzeTimer = null; }
+  if (analyzeController) {
+    try { analyzeController.abort(); } catch (e) {}
+    analyzeController = null;
+  }
+  if (aiResultEl) {
+    aiResultEl.hidden = true;
+    aiResultEl.innerHTML = '';
+    aiResultEl.classList.remove('is-crisis');
+  }
+  if (aiStatusEl) aiStatusEl.textContent = '';
+  if (sheetSave) sheetSave.disabled = false;
+  if (aiAnalyzeBtn) aiAnalyzeBtn.disabled = !(moodTextEl && moodTextEl.value.trim()) && !selectedEmotion;
+}
+function invalidateInFlightAnalysis() {
+  if (autoAnalyzeTimer) { clearTimeout(autoAnalyzeTimer); autoAnalyzeTimer = null; }
+  if (analyzeController) {
+    try { analyzeController.abort(); } catch (e) {}
+    analyzeController = null;
   }
 }
 function scheduleAutoAnalyze() {
@@ -4133,24 +4181,45 @@ function scheduleAutoAnalyze() {
   if (text.length < 8 && !selectedEmotion) return;
   autoAnalyzeTimer = setTimeout(() => {
     autoAnalyzeTimer = null;
-    if (!analyzing && sheetOpen) analyzeMood();
+    // T3: a newer draft version may start even while an older request is in flight.
+    if (sheetOpen) analyzeMood();
   }, 700);
 }
 async function analyzeMood() {
-  if (analyzing) return;
   const text = moodTextEl ? moodTextEl.value.trim() : '';
-  if (!text && !selectedEmotion) {
+  const emotion = selectedEmotion;
+  if (!text && !emotion) {
     showToast('写一句，或者选一个情绪');
     return;
   }
-  analyzing = true;
+  const epoch = sheetEpoch;
+  const seq = draftSeq;
+  const token = ++requestToken;
+  if (analyzeController) {
+    try { analyzeController.abort(); } catch (e) {}
+    analyzeController = null;
+  }
+  const controller = new AbortController();
+  analyzeController = controller;
   if (aiAnalyzeBtn) { aiAnalyzeBtn.disabled = true; aiAnalyzeBtn.textContent = '我在听…'; }
   if (aiStatusEl) aiStatusEl.textContent = '先不急着解释';
   if (aiResultEl) aiResultEl.hidden = true;
-  const result = await interpretMood({ text, selectedEmotion });
+  let result = null;
+  try {
+    result = await interpretMood({ text, selectedEmotion: emotion, signal: controller.signal });
+  } catch (e) {
+    result = null;
+  }
+  const stale = !analysisTokenValid({ epoch, seq, token }, { epoch: sheetEpoch, seq: draftSeq, token: requestToken });
+  if (analyzeController === controller) analyzeController = null;
+  if (stale) return;
+  if (aiAnalyzeBtn) {
+    aiAnalyzeBtn.disabled = !text && !emotion;
+    aiAnalyzeBtn.textContent = '看看我的天气';
+  }
+  if (!result || result.source === 'aborted') return;
   currentAI = result;
-  analyzing = false;
-  if (aiAnalyzeBtn) { aiAnalyzeBtn.disabled = false; aiAnalyzeBtn.textContent = '看看我的天气'; }
+  aiBinding = { text, emotion };
   if (aiStatusEl) {
     if (result.source === 'remote') {
       const cfg = getAIConfig();
@@ -4478,6 +4547,15 @@ function readSettingsFields() {
   };
 }
 
+// T3: a hand-pick only holds while the live value still equals the picked value.
+// Programmatic switches (entry restore / preview / returnToToday) leave the pick dormant
+// instead of clearing it, so the same hand-picked view keeps its manual intent.
+function scenePickActive() {
+  return Boolean(userScenePick) && state.scene === userScenePick;
+}
+function weatherPickActive() {
+  return Boolean(userWeatherPick) && state.weather === userWeatherPick;
+}
 function captureLiveView() {
   return {
     sceneId: activeSceneId,
@@ -4504,6 +4582,10 @@ function restoreLiveView(pre) {
 function openMoodSheet(entry = null, options = {}) {
   if (!moodSheet) return;
   if (!sheetOpen) preSheetView = captureLiveView();
+  // T3: a new sheet/record opens a fresh draft version; late results from older drafts are void.
+  sheetEpoch += 1;
+  draftSeq += 1;
+  invalidateInFlightAnalysis();
   editingMoodId = entry ? entry.id : null;
   editOriginal = null;
   viewingMoodId = null;
@@ -4543,7 +4625,9 @@ function openMoodSheet(entry = null, options = {}) {
   if (moodTextEl) moodTextEl.value = entry ? entry.text || '' : '';
   if (moodNoteEl) moodNoteEl.value = entry ? entry.note || '' : '';
   selectedEmotion = entry ? entry.selectedEmotion || '' : '';
+  // T3: entry.ai is only a baseline bound to the record's original text/emotion.
   currentAI = entry ? entry.ai || null : null;
+  aiBinding = currentAI && entry ? { text: entry.text || '', emotion: entry.selectedEmotion || '' } : null;
   renderEmotionChips();
   updateAIPrivacyNote();
   if (aiStatusEl) aiStatusEl.textContent = '';
@@ -4566,6 +4650,11 @@ function openMoodSheet(entry = null, options = {}) {
 function closeMoodSheet({ restore = true } = {}) {
   if (!sheetOpen) return;
   sheetOpen = false;
+  // T3: closing (saved or not) voids any in-flight analysis for this sheet.
+  sheetEpoch += 1;
+  invalidateInFlightAnalysis();
+  currentAI = null;
+  aiBinding = null;
   // T2: any unsaved exit (cancel/close/overlay/Esc) rolls the live view back to pre-open.
   // A successful save calls this with { restore: false }.
   if (restore) restoreLiveView(preSheetView);
@@ -4774,7 +4863,8 @@ function saveMood() {
   entry.backfilled = date < today;
   entry.text = text;
   entry.selectedEmotion = selectedEmotion;
-  entry.ai = currentAI;
+  // T3: only an analysis bound to the live text/emotion may be stored; otherwise ai is null.
+  entry.ai = (currentAI && bindingMatches(aiBinding, text, selectedEmotion)) ? currentAI : null;
   entry.note = note;
   entry.tags = tags;
   entry.signatureQuote = entry.signatureQuote || quoteForEntry(entry).text;
@@ -6572,7 +6662,11 @@ if (sceneMenu) {
   sceneMenu.addEventListener('click', (event) => event.stopPropagation());
   if (sceneMenuClose) sceneMenuClose.addEventListener('click', closeSceneMenu);
   sceneOptions.forEach((option) => option.addEventListener('click', () => {
-    if (!option.disabled) switchScene(option.dataset.scene);
+    if (!option.disabled) {
+      // T3: HUD scene pick marks hand-ownership of the scene dimension for the current view.
+      userScenePick = option.dataset.scene;
+      switchScene(option.dataset.scene);
+    }
   }));
 }
 window.addEventListener('keydown', (event) => {
@@ -6912,7 +7006,7 @@ if (sheetCancel) sheetCancel.addEventListener('click', closeMoodSheet);
 if (sheetSave) sheetSave.addEventListener('click', saveMood);
 if (aiAnalyzeBtn) aiAnalyzeBtn.addEventListener('click', analyzeMood);
 if (moodTextEl) moodTextEl.addEventListener('input', () => {
-  if (aiAnalyzeBtn) aiAnalyzeBtn.disabled = analyzing || (!moodTextEl.value.trim() && !selectedEmotion);
+  bumpDraft();
   scheduleAutoAnalyze();
 });
 if (archiveClose) archiveClose.addEventListener('click', closeArchive);
