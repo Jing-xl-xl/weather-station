@@ -5,7 +5,7 @@ import { buildTundraScene } from './scenes/tundra.js';
 import { buildCliffScene } from './scenes/cliff.js';
 import { interpretMood, weatherForMood, EMOTION_LIST, getAIConfig, saveAIConfig, clearAIConfig, getAIMode, testAIConnection, generateReportNarrative, hydrateAIConfig } from './aiClient.js';
 import { CARD_CATALOG, CARD_MAP, CARD_SCENES, CARD_WEATHERS, CARD_PHASES, CARD_TOTAL, cardIdFor, cardFor } from './cards.js';
-import { persistSnapshot, hydratePrimaryData, requestPersistentStorage, currentSnapshot, KEYS as STORAGE_KEYS } from './storage.js';
+import { persistSnapshot, hydratePrimaryData, requestPersistentStorage, currentSnapshot, saveCurrentView, loadCurrentView, KEYS as STORAGE_KEYS } from './storage.js';
 
 const IS_DEMO = new URLSearchParams(location.search).has('demo');
 const app = document.querySelector('#app');
@@ -3547,20 +3547,27 @@ function applyWeatherBlend(fromId, toId, t) {
   if (flashLight && !to.storm) flashLight.intensity *= 0.7;
 }
 
-function setWeather(id) {
+function setWeather(id, { instant = false, syncUrl = true } = {}) {
   if (!VARIANTS[id] || id === state.weather) return;
   const from = state.weather;
   state.weather = id;
   // GARDEN is scene vegetation, not a weather preset; do not toggle it here.
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  weatherBlend = { from, to: id, t: 0, duration: reduceMotion ? 1 : (WEATHER_BLEND_MS[id] || 900), startedAt: performance.now() };
+  if (instant) {
+    weatherBlend = null;
+    applyWeatherBlend(id, id, 1);
+  } else {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    weatherBlend = { from, to: id, t: 0, duration: reduceMotion ? 1 : (WEATHER_BLEND_MS[id] || 900), startedAt: performance.now() };
+  }
   autoTimer = 0;
   syncUI();
   if (typeof updateProductUI === 'function') updateProductUI();
   if (typeof sheetOpen !== 'undefined' && sheetOpen) { renderSheetWeather(); renderMoodControls(); }
-  const url = new URL(location.href);
-  url.searchParams.set("variant", id);
-  history.replaceState(null, "", url);
+  if (syncUrl) {
+    const url = new URL(location.href);
+    url.searchParams.set("variant", id);
+    history.replaceState(null, "", url);
+  }
 }
 
 // ---------- Resize ----------
@@ -3808,11 +3815,14 @@ function loadMoods() {
   }
 }
 function saveMoods() {
-  if (IS_DEMO) return;
+  if (IS_DEMO) return false;
   try {
     localStorage.setItem(MOOD_KEY, JSON.stringify(moodEntries.slice(0, 2000)));
     persistSnapshot().catch(() => {});
-  } catch (e) {}
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 function loadCardUnlocks() {
   try {
@@ -4706,7 +4716,18 @@ function saveMood() {
     unlocked = unlockEntryCard(entry);
   }
   moodEntries.sort((a, b) => b.createdAt - a.createdAt);
-  saveMoods();
+  if (saveMoods()) {
+    // Snapshot only after the record is successfully persisted (T1: refresh restores this view).
+    saveCurrentView({
+      entryId: entry.id,
+      sceneId: entry.sceneId,
+      weather: entry.weather,
+      timeMinutes: entry.timeMinutes,
+      timeMode: entry.timeMode,
+      timePhase: entry.timePhase,
+      controls: { ...entry.controls },
+    });
+  }
   logUsage('entry_saved', entry.id);
   editingMoodId = null;
   viewingMoodId = null;
@@ -6641,6 +6662,70 @@ function buildDemoEntries() {
   });
 }
 
+// ---------- T1: startup view restore (snapshot > today migration > fallback) ----------
+function semanticView(view) {
+  if (!view || typeof view !== 'object') return null;
+  if (!SCENES[view.sceneId] || !SCENES[view.sceneId].available) return null;
+  if (!VARIANTS[view.weather]) return null;
+  if (!TIME_PHASES[view.timePhase]) return null;
+  if (view.timeMode !== 'auto' && view.timeMode !== 'manual') return null;
+  if (!Number.isFinite(view.timeMinutes) || view.timeMinutes < 0 || view.timeMinutes > 1439) return null;
+  return view;
+}
+function viewFromEntry(entry) {
+  if (!entry) return null;
+  return {
+    version: 1,
+    savedAt: Date.now(),
+    entryId: typeof entry.id === 'string' ? entry.id : '',
+    sceneId: entry.sceneId,
+    weather: entry.weather,
+    timeMinutes: Number(entry.timeMinutes),
+    timeMode: entry.timeMode === 'manual' ? 'manual' : 'auto',
+    timePhase: entry.timePhase || timePhaseFor(Number(entry.timeMinutes)),
+    controls: entry.controls && typeof entry.controls === 'object' ? { ...entry.controls } : {},
+  };
+}
+function resolveStartupView() {
+  const stored = semanticView(loadCurrentView());
+  if (stored) return { view: stored, source: 'snapshot' };
+  const migrated = semanticView(viewFromEntry(getTodayMood()));
+  if (migrated) return { view: migrated, source: 'migrated' };
+  const minutes = localMinutes();
+  return {
+    view: {
+      version: 1,
+      savedAt: Date.now(),
+      entryId: '',
+      sceneId: 'cloud',
+      weather: VARIANTS[VARIANT_ID] ? VARIANT_ID : 'classic',
+      timeMinutes: minutes,
+      timeMode: 'auto',
+      timePhase: timePhaseFor(minutes),
+      controls: {},
+    },
+    source: 'fallback',
+  };
+}
+function applyStartupView(view) {
+  const weatherId = VARIANTS[view.weather] ? view.weather : 'classic';
+  if (view.controls && weatherValues[weatherId]) Object.assign(weatherValues[weatherId], view.controls);
+  if (weatherId !== state.weather) {
+    setWeather(weatherId, { instant: true, syncUrl: false });
+    applyWeatherControls();
+  } else {
+    syncUI();
+    applyWeatherControls();
+  }
+  renderedControlWeather = null;
+  renderWeatherControls();
+  updateWeatherUI();
+  const minutes = Number.isFinite(view.timeMinutes) ? view.timeMinutes : localMinutes();
+  setTimeMinutes(minutes, view.timeMode === 'manual' ? 'manual' : 'auto');
+  const sceneId = SCENES[view.sceneId] && SCENES[view.sceneId].available ? view.sceneId : 'cloud';
+  if (sceneId !== activeSceneId) switchScene(sceneId, { instant: true });
+}
+
 // hydrate local logs after all systems are initialized
 updateAIPrivacyNote();
 requestPersistentStorage().catch(() => {});
@@ -6651,6 +6736,11 @@ cardUnlocks = IS_DEMO ? {} : loadCardUnlocks();
 usageEvents = IS_DEMO ? [] : loadUsage();
 rebuildCardUnlocks();
 if (!IS_DEMO) restoreSceneModules();
+if (!IS_DEMO) {
+  const startup = resolveStartupView();
+  if (startup.source === 'migrated') saveCurrentView(startup.view);
+  applyStartupView(startup.view);
+}
 if (IS_DEMO) setTimeout(() => { openArchive(); switchLibraryTab('reports'); }, 500);
 logUsage('app_open');
 updateProductUI();

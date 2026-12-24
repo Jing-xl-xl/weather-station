@@ -9,6 +9,8 @@ const KEYS = {
   modules: 'weather-station.scene-modules.v1',
   usage: 'weather-station.usage.v1',
 };
+const CURRENT_VIEW_KEY = 'weather-station.current-view.v1';
+const CURRENT_VIEW_VERSION = 1;
 
 function openDB() {
   return new Promise((resolve, reject) => {
@@ -161,4 +163,61 @@ export async function requestPersistentStorage() {
     return (await navigator.storage.persist()) ? 'granted' : 'denied';
   } catch (e) { return 'error'; }
 }
-export { KEYS, LAST_SYNC_KEY };
+
+// Versioned "current view" snapshot: restores the observatory state after reload.
+// Kept out of the entries/cards/modules/usage stores and the backup payload on purpose.
+export function validateCurrentView(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.version !== CURRENT_VIEW_VERSION) return null;
+  const timeMinutes = Number(raw.timeMinutes);
+  if (typeof raw.sceneId !== 'string' || !raw.sceneId) return null;
+  if (typeof raw.weather !== 'string' || !raw.weather) return null;
+  if (typeof raw.timePhase !== 'string' || !raw.timePhase) return null;
+  if (raw.timeMode !== 'auto' && raw.timeMode !== 'manual') return null;
+  if (!Number.isFinite(timeMinutes) || timeMinutes < 0 || timeMinutes > 1439) return null;
+  if (!raw.controls || typeof raw.controls !== 'object' || Array.isArray(raw.controls)) return null;
+  return {
+    version: CURRENT_VIEW_VERSION,
+    savedAt: Number.isFinite(Number(raw.savedAt)) ? Number(raw.savedAt) : 0,
+    entryId: typeof raw.entryId === 'string' ? raw.entryId : '',
+    sceneId: raw.sceneId,
+    weather: raw.weather,
+    timeMinutes: Math.round(timeMinutes),
+    timeMode: raw.timeMode,
+    timePhase: raw.timePhase,
+    controls: { ...raw.controls },
+  };
+}
+
+export function saveCurrentView(view) {
+  const payload = validateCurrentView({
+    version: CURRENT_VIEW_VERSION,
+    savedAt: Date.now(),
+    entryId: typeof view?.entryId === 'string' ? view.entryId : '',
+    sceneId: view?.sceneId,
+    weather: view?.weather,
+    timeMinutes: view?.timeMinutes,
+    timeMode: view?.timeMode,
+    timePhase: view?.timePhase,
+    controls: view?.controls,
+  });
+  if (!payload) return false;
+  try {
+    localStorage.setItem(CURRENT_VIEW_KEY, JSON.stringify(payload));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+export function loadCurrentView() {
+  try {
+    const raw = localStorage.getItem(CURRENT_VIEW_KEY);
+    if (!raw) return null;
+    return validateCurrentView(JSON.parse(raw));
+  } catch (e) {
+    return null;
+  }
+}
+
+export { KEYS, LAST_SYNC_KEY, CURRENT_VIEW_KEY, CURRENT_VIEW_VERSION };
