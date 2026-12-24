@@ -5019,7 +5019,12 @@ function saveMood() {
   entry.ai = (currentAI && bindingMatches(aiBinding, text, selectedEmotion)) ? currentAI : null;
   entry.note = note;
   entry.tags = tags;
-  entry.signatureQuote = entry.signatureQuote || quoteForEntry(entry).text;
+  // T6B: the signature quote follows the FINAL saved emotion on every save
+  // (fix-up for old/missing quotes included); cancel/close never reaches here.
+  const finalQuote = quoteForEntry(entry);
+  entry.signatureQuote = finalQuote.text;
+  entry.signatureQuoteAuthor = finalQuote.author;
+  entry.signatureQuoteSource = finalQuote.source;
   if (!existing) moodEntries.unshift(entry);
 
   let unlocked = { card: null, isNew: false };
@@ -5046,6 +5051,8 @@ function saveMood() {
   viewingMoodId = null;
   closeMoodSheet({ restore: false });
   updateProductUI();
+  // Keep an open diary in sync when an edit changes its text/emotion.
+  if (archiveOpen) renderArchive();
   invalidateReport();
   showSignedCard(entry);
   if (unlocked.isNew) {
@@ -5850,9 +5857,9 @@ async function generateReport() {
   const data = await generateReportNarrative({ periodLabel: reportLabel(reportPeriod, range), stats });
   reportNarrative = { key: range.key, data };
   renderReport();
-  if (reportAiBtn) { reportAiBtn.disabled = false; reportAiBtn.textContent = data.source === 'remote' ? '重新生成总结' : 'AI 总结'; }
+  if (reportAiBtn) { reportAiBtn.disabled = false; reportAiBtn.textContent = data.source === 'remote' ? '重新生成总结' : '生成总结'; }
   logUsage('report_opened');
-  if (data.source === 'local-fallback') showToast('AI 不可用，已使用模板总结');
+  if (data.source === 'local-fallback') showToast('网络未成功，已用本地模板');
 }
 function drawReportRadarCanvas(ctx, entries, cx, cy, radius) {
   const metrics = reportRadarMetrics(entries);
@@ -6067,17 +6074,18 @@ function returnToToday() {
 }
 
 const QUOTE_BY_EMOTION = {
+  开心: { text: '春风得意马蹄疾，一日看尽长安花。', author: '孟郊', source: '《登科后》' },
+  雀跃: { text: '白日放歌须纵酒，青春作伴好还乡。', author: '杜甫', source: '《闻官军收河南河北》' },
   平静: { text: '行到水穷处，坐看云起时。', author: '王维', source: '《终南别业》' },
-  '累': { text: '回首向来萧瑟处，归去，也无风雨也无晴。', author: '苏轼', source: '《定风波》' },
-  难过: { text: '回首向来萧瑟处，归去，也无风雨也无晴。', author: '苏轼', source: '《定风波》' },
-  焦虑: { text: '飘风不终朝，骤雨不终日。', author: '老子', source: '《道德经》' },
-  烦: { text: '飘风不终朝，骤雨不终日。', author: '老子', source: '《道德经》' },
+  累: { text: '晨兴理荒秽，带月荷锄归。', author: '陶渊明', source: '《归园田居·其三》' },
+  烦: { text: '抽刀断水水更流，举杯消愁愁更愁。', author: '李白', source: '《宣州谢朓楼饯别校书叔云》' },
+  难过: { text: '问君能有几多愁？恰似一江春水向东流。', author: '李煜', source: '《虞美人》' },
+  委屈: { text: '大道如青天，我独不得出。', author: '李白', source: '《行路难·其二》' },
+  焦虑: { text: '停杯投箸不能食，拔剑四顾心茫然。', author: '李白', source: '《行路难·其一》' },
   孤独: { text: '深林人不知，明月来相照。', author: '王维', source: '《竹里馆》' },
-  开心: { text: '山气日夕佳，飞鸟相与还。', author: '陶渊明', source: '《饮酒》' },
-  雀跃: { text: '山气日夕佳，飞鸟相与还。', author: '陶渊明', source: '《饮酒》' },
-  委屈: { text: '一蓑烟雨任平生。', author: '苏轼', source: '《定风波》' },
+  愤怒: { text: '怒发冲冠，凭栏处、潇潇雨歇。', author: '岳飞', source: '《满江红·写怀》' },
   麻木: { text: '花看半开，酒饮微醉。', author: '洪应明', source: '《菜根谭》' },
-  说不清: { text: '行到水穷处，坐看云起时。', author: '王维', source: '《终南别业》' },
+  说不清: { text: '不识庐山真面目，只缘身在此山中。', author: '苏轼', source: '《题西林壁》' },
 };
 function sceneLineFor(entry) {
   const scene = entry.sceneId || 'cloud';
@@ -6131,6 +6139,17 @@ function quoteForEntry(entry) {
   const emotion = entry?.ai?.primary || entry?.selectedEmotion || '说不清';
   return QUOTE_BY_EMOTION[emotion] || QUOTE_BY_EMOTION['说不清'];
 }
+// T6B: text + author + source always come from the SAME map entry so they cannot mismatch.
+function quoteMetaFor(entry) {
+  const fallback = quoteForEntry(entry);
+  const text = entry?.signatureQuote || fallback.text;
+  const match = Object.values(QUOTE_BY_EMOTION).find((item) => item.text === text);
+  if (match) return { text, author: match.author, source: match.source };
+  if (entry?.signatureQuoteAuthor || entry?.signatureQuoteSource) {
+    return { text, author: entry.signatureQuoteAuthor || '', source: entry.signatureQuoteSource || '' };
+  }
+  return { text, author: fallback.text === text ? fallback.author : '', source: fallback.text === text ? fallback.source : '' };
+}
 
 function captureSceneForCard(w, h, entry = null) {
   // The card must use the exact live frame. Do not switch scenes, re-light or re-render.
@@ -6155,10 +6174,14 @@ function captureSceneForCard(w, h, entry = null) {
 }
 
 function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 3) {
+  const lines = wrapTextLines(ctx, text, maxWidth, maxLines);
+  lines.forEach((line, index) => ctx.fillText(line, x, y + index * lineHeight));
+}
+function wrapTextLines(ctx, text, maxWidth, maxLines = 3) {
   const chars = [...text];
   const noStart = '，。、；：！？）》”』】…';
+  const lines = [];
   let line = '';
-  let lines = 0;
   for (const char of chars) {
     const test = line + char;
     if (ctx.measureText(test).width > maxWidth && line) {
@@ -6166,14 +6189,17 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 3) {
         line = test;
         continue;
       }
-      ctx.fillText(line, x, y);
-      y += lineHeight;
+      lines.push(line);
       line = char;
-      lines++;
-      if (lines >= maxLines) { line = line.slice(0, -1) + '…'; break; }
     } else line = test;
   }
-  if (line) ctx.fillText(line, x, y);
+  if (line) lines.push(line);
+  if (lines.length > maxLines) {
+    const kept = lines.slice(0, maxLines);
+    kept[maxLines - 1] = kept[maxLines - 1].slice(0, -1) + '…';
+    return kept;
+  }
+  return lines;
 }
 function cardLuminance(hex) {
   const rgb = hexToRgb(hex);
@@ -6577,11 +6603,20 @@ function drawCardFront(entry, cardArt = null) {
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(0, ART_H + 1); ctx.lineTo(W, ART_H + 1); ctx.stroke();
 
-  const quote = entry.signatureQuote || quoteForEntry(entry).text;
+  const meta = quoteMetaFor(entry);
+  const quote = meta.text;
   ctx.fillStyle = '#2d3733';
   ctx.font = '400 26px "LXGW WenKai TC", "Kaiti SC", "STKaiti", serif';
   ctx.textAlign = 'center';
-  drawWrappedText(ctx, quote, W / 2, ART_H + 34, W - 128, 32, 2);
+  const quoteLines = wrapTextLines(ctx, quote, W - 128, 2);
+  quoteLines.forEach((line, index) => ctx.fillText(line, W / 2, ART_H + 34 + index * 30));
+
+  const byline = [meta.author, meta.source].filter(Boolean).join(' ');
+  if (byline) {
+    ctx.fillStyle = 'rgba(45,55,51,.55)';
+    ctx.font = '400 12px "PingFang SC", "Noto Sans SC", sans-serif';
+    ctx.fillText(`—— ${byline}`, W / 2, ART_H + (quoteLines.length > 1 ? 84 : 74), W - 128);
+  }
 
   ctx.fillStyle = 'rgba(45,55,51,.60)';
   ctx.font = '400 10.5px "PingFang SC", "Noto Sans SC", sans-serif';

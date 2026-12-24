@@ -347,6 +347,12 @@ function localReportNarrative(stats = {}) {
   };
 }
 
+// T6B: report narrative must never surface product/vendor names in the default UI.
+const NARRATIVE_BANNED_RE = /\bAI\b|人工智能|DeepSeek|模型/i;
+function narrativeClean(value) {
+  return typeof value === 'string' && !NARRATIVE_BANNED_RE.test(value);
+}
+
 export async function generateReportNarrative({ periodLabel = '', stats = {} } = {}) {
   await hydrateAIConfig();
   const config = getAIConfig();
@@ -366,7 +372,7 @@ export async function generateReportNarrative({ periodLabel = '', stats = {} } =
         max_tokens: 520,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: '你是天气台的情绪天气编辑。只根据给定的聚合统计写一段温和、克制、不评判的中文总结。不要诊断，不要建议治疗，不要编造事件，不要使用“你应该”，不要评价好坏。只输出 JSON：{"title":"...","summary":"...","observation":"...","closing":"..."}。' },
+          { role: 'system', content: '你是天气台的情绪天气编辑。只根据给定的聚合统计写一段温和、克制、不评判的中文总结。不要诊断，不要建议治疗，不要编造事件，不要使用“你应该”，不要评价好坏。不要出现 AI、人工智能、模型、DeepSeek 或任何技术/产品名。只输出 JSON：{"title":"...","summary":"...","observation":"...","closing":"..."}。' },
           { role: 'user', content: `周期：${periodLabel}\n聚合统计（不含日记原文）：${JSON.stringify(stats)}` },
         ],
       }),
@@ -376,6 +382,11 @@ export async function generateReportNarrative({ periodLabel = '', stats = {} } =
     if (!response.ok) throw new Error(`DeepSeek ${response.status}`);
     const payload = await response.json();
     const data = JSON.parse(payload.choices?.[0]?.message?.content || '{}');
+    // T6B: if the narrative leaks a banned product/vendor name, fall back to the local template.
+    const fields = ['title', 'summary', 'observation', 'closing'];
+    if (fields.some((key) => typeof data[key] === 'string' && !narrativeClean(data[key]))) {
+      return { ...fallback, source: 'local-fallback', error: 'narrative contained banned words' };
+    }
     return {
       source: 'remote',
       title: typeof data.title === 'string' ? data.title.slice(0, 40) : fallback.title,
