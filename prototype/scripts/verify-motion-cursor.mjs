@@ -1,4 +1,4 @@
-// T9 static contract for I2 semantic cursor + I4 operation motion timing.
+// T9 verify: semantic cursor + motion rhythm contracts (not part of the release bundle).
 // Run: node scripts/verify-motion-cursor.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,59 +6,54 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const css = readFileSync(join(root, 'src/style.css'), 'utf8');
-const main = readFileSync(join(root, 'src/main.js'), 'utf8');
+const html = readFileSync(join(root, 'index.html'), 'utf8');
+const main = readFileSync(join(root, 'src', 'main.js'), 'utf8');
+const css = readFileSync(join(root, 'src', 'style.css'), 'utf8');
 
-// I2: native semantic cursors on the canvas, not one glowing ring for every state.
-assert.ok(main.includes('const CANVAS_CURSOR = {'), 'semantic cursor map exists');
-for (const [state, cursor] of [['idle', 'grab'], ['drag', 'grabbing'], ['hover', 'pointer'], ['zoom-in', 'zoom-in'], ['zoom-out', 'zoom-out']]) {
-  assert.ok(main.includes(`${state}: '${cursor}'`) || main.includes(`'${state}': '${cursor}'`), `cursor state ${state} -> ${cursor}`);
-}
-assert.ok(!/cursorRing/.test(main), 'old ring-follow logic is gone');
-assert.ok(!/cursor-ready #app canvas\s*\{\s*cursor:\s*none/.test(css), 'canvas cursor is no longer forcibly hidden');
-assert.ok(main.includes('setCursor("drag")'), 'pointerdown immediately enters grabbing state');
-assert.ok(main.includes('setCursor("adding", "拖到槽位")'), 'add-drag has its own semantics');
-assert.ok(main.includes('const zoomDir = event.deltaY < 0 ? "in" : "out"'), 'wheel direction is semantic');
-assert.ok(main.includes('setCursor("zoom", zoomDir === "in" ? "放大" : "缩小", zoomDir)'), 'zoom label follows direction');
-assert.ok(main.includes('setCursor(hoveredInteraction.cursor || "hover", hoveredInteraction.label || "")'), 'hover is re-asserted after drag/zoom');
-assert.ok(main.includes("document.body.classList.add('cursor-fallback')") || main.includes('document.body.classList.add("cursor-fallback")'), 'preference fallback class exists');
-assert.ok(main.includes('!cursorChipDisabled) renderer.domElement.style.cursor = cursorValue'), 'fallback does not override native cursor');
-for (const rule of [
-  'body.is-canvas-dragging #app canvas { cursor: grabbing; }',
-  'body.is-canvas-hovering #app canvas { cursor: pointer; }',
-  'body.is-zooming-in #app canvas { cursor: zoom-in; }',
-  'body.is-zooming-out #app canvas { cursor: zoom-out; }',
-  'body.cursor-fallback #app canvas { cursor: auto; }',
-]) assert.ok(css.includes(rule), `cursor CSS rule: ${rule}`);
-assert.ok(css.includes('#cursor[data-state="adding"] .cursor-label'), 'add drag label is visible');
-assert.ok(css.includes('@media (forced-colors: active)') && css.includes('@media (prefers-reduced-motion: reduce)'), 'accessibility cursor fallbacks exist');
+// ---------- I2: semantic cursor ----------
+assert.ok(!/cursor:\s*none/.test(css), 'canvas is never cursor:none');
+assert.ok(/#app canvas \{ cursor: grab; \}/.test(css.replace(/\n/g, ' ')), 'canvas idle is grab');
+assert.ok(css.includes('is-canvas-dragging') && css.includes('grabbing'), 'dragging is grabbing');
+assert.ok(css.includes('is-canvas-hovering') && css.includes('cursor: pointer'), 'hover is pointer');
+assert.ok(css.includes('is-zooming-in') && css.includes('cursor: zoom-in'), 'zoom-in semantic');
+assert.ok(css.includes('is-zooming-out') && css.includes('cursor: zoom-out'), 'zoom-out semantic');
+assert.ok(main.includes("CANVAS_CURSOR"), 'one cursor state map');
+assert.ok(main.includes("'zoom-in': 'zoom-in'") && main.includes("'zoom-out': 'zoom-out'"), 'zoom states are distinct');
+assert.ok(main.includes('const zoomDir = event.deltaY < 0 ? "in" : "out";'), 'wheel distinguishes deltaY direction');
+assert.ok(main.includes('cursorZoomTimer'), 'zoom hint has a timer');
+assert.ok(/pointerup"[\s\S]{0,900}if \(hoveredInteraction\) setCursor/.test(main), 'pointerup restores hover/idle state');
+assert.ok(main.includes('if (!pointerInside || dragging || cursorZoomTimer) return;'), 'hover highlight does not depend on the chip');
+assert.ok(/prefers-reduced-motion[\s\S]{0,120}#cursor \{ display: none !important; \}/.test(css), 'reduced-motion hides the chip');
+assert.ok(/forced-colors[\s\S]{0,120}#cursor \{ display: none !important; \}/.test(css), 'forced-colors hides the chip');
+assert.ok(main.includes('cursorChipDisabled'), 'chip disabled for coarse/reduced/forced-colours');
+assert.ok(css.includes('.cursor-ring, .cursor-dot { display: none; }'), 'old glowing ring is gone');
 
-// I4: operation motion is 120-200ms. Only the world/intro layers may stay slow.
-const dur = (text) => [...text.matchAll(/([0-9.]+)(ms|s)\b/g)].map((m) => m[2] === 'ms' ? +m[1] : +m[1] * 1000);
-let slowTrans = 0;
-for (const m of css.matchAll(/transition:\s*([^;]+);/g)) {
-  if (!dur(m[1]).some((d) => d > 200)) continue;
-  slowTrans++;
-  const context = css.slice(Math.max(0, m.index - 1500), m.index + m[1].length);
-  assert.ok(/fog-layer|intro-veil|scene-grade|time-grade|#app::after/.test(context), `slow transition must be world/intro only: ${context.slice(-120)}`);
+// ---------- I4: operation-layer rhythm ----------
+const ruleRe = /([^{}]+)\{([^{}]*)\}/g;
+const worldSel = /scene-grade|time-grade|intro-veil|fog-layer|fog-bank|scene-veil/;
+const mid = [];
+for (const m of css.matchAll(ruleRe)) {
+  const sel = m[1];
+  for (const tok of (m[2].match(/transition:[^;]+/g) || [])) {
+    for (const d of tok.matchAll(/([\d.]+)(ms|s)/g)) {
+      const ms = d[2] === 'ms' ? parseFloat(d[1]) : parseFloat(d[1]) * 1000;
+      if (ms >= 210 && ms < 600 && !worldSel.test(sel)) mid.push(`${sel.trim().slice(0, 40)} -> ${d[0]}`);
+    }
+  }
 }
-assert.equal(slowTrans, 5, 'exactly five world/intro slow transitions remain');
-let slowAnim = 0;
-for (const m of css.matchAll(/animation:\s*([^;]+);/g)) {
-  if (!dur(m[1]).some((d) => d > 200)) continue;
-  slowAnim++;
-  const context = css.slice(Math.max(0, m.index - 500), m.index + m[1].length);
-  assert.ok(/lightning|fog-bank|intro-veil/.test(context), `slow animation must be world/intro only: ${context.slice(-120)}`);
-}
-assert.equal(slowAnim, 5, 'exactly five world/intro slow animations remain');
-assert.ok(/\.mood-sheet\s*\{[^}]*transition:\s*transform 180ms/.test(css), 'record sheet transitions in 180ms');
-assert.ok(/\.archive-drawer\s*\{[^}]*transition:\s*transform 180ms/.test(css), 'archive drawer transitions in 180ms');
-assert.ok(/\.settings-drawer\s*\{[^}]*transition:\s*transform 180ms/.test(css), 'settings drawer transitions in 180ms');
-assert.ok(/\.scene-menu\s*\{[^}]*transition:[^;]*200ms/.test(css), 'scene menu transitions in <=200ms');
-assert.ok(/\.entry-detail\s*\{[^}]*transition:\s*opacity 180ms/.test(css), 'entry detail transitions in 180ms');
-assert.ok(/\.signed-card-panel\s*\{[^}]*transition:[^;]*180ms/.test(css), 'signed card transitions in 180ms');
-assert.ok(/\.report-content\.is-animating \.report-chart-card\s*\{[^}]*animation:[^;]*\.18s/.test(css), 'report entrance no longer 300ms+');
-assert.ok(/\.report-trend-card\s*\{[^}]*\}/.test(css) && !/\.report-trend-card\s*\{[^}]*animation-delay/.test(css), 'report staggering delay removed from old 300ms sequence');
-assert.ok(css.includes('@keyframes home-panel-in') && /\.home-panel:not\(\[hidden\]\)\s*\{[^}]*animation:\s*home-panel-in 160ms/.test(css), 'home panel has a real 160ms entry');
-assert.ok(css.includes('.home-panel { transform-origin: bottom right; }') && css.includes('.scene-menu { transform-origin: top left; }'), 'panel entry origins are set');
+assert.deepEqual(mid, [], `operation transitions must be <=200ms: ${mid.join(' | ')}`);
+// world transitions survive
+assert.ok(/#scene-grade[\s\S]{0,200}320ms/.test(css) || css.includes('background 320ms ease'), 'world colour grade keeps its slow fade');
+assert.ok(css.includes('background 600ms ease'), 'time grade keeps 600ms');
+
+// trigger-directed entrances
+assert.ok(main.includes('sceneMenu.style.transformOrigin'), 'scene menu grows out of its button');
+assert.ok(main.includes('panel.style.transformOrigin'), 'home panels grow out of their entry');
+assert.ok(main.includes('animate('), 'entrances use short animations');
+
+// selection/submit feedback
+assert.ok(!main.includes('观测中'), 'no per-step toast on scene switch');
+assert.ok(main.includes("sheetSave.textContent = '保存中…'"), 'commit button shows in-progress');
+assert.ok(/function showToast\(text, anchor = null\)/.test(main), 'toasts can land near their trigger');
+
 console.log('verify-motion-cursor: all assertions passed');

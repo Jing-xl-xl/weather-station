@@ -1503,6 +1503,16 @@ function toggleSceneMenu() {
   if (sceneCurrent) sceneCurrent.setAttribute('aria-expanded', String(next));
   if (sceneMenuBackdrop) sceneMenuBackdrop.hidden = !next;
   document.body.classList.toggle('scene-menu-open', next);
+  // T9 I4: the menu grows out of the scene button, not from a generic corner.
+  if (next && sceneCurrent && sceneMenu && sceneMenu.animate && !reducedMotion) {
+    const btn = sceneCurrent.getBoundingClientRect();
+    const menu = sceneMenu.getBoundingClientRect();
+    sceneMenu.style.transformOrigin = `${Math.round(btn.left - menu.left + 12)}px ${Math.round(btn.bottom - menu.top)}px`;
+    sceneMenu.animate(
+      [{ opacity: 0, transform: 'scale(0.9)' }, { opacity: 1, transform: 'scale(1)' }],
+      { duration: 170, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    );
+  }
 }
 function cleanSceneQuery() {
   try {
@@ -1536,7 +1546,7 @@ function switchScene(id, { instant = false } = {}) {
     updateSceneUI();
     closeSceneMenu();
     cleanSceneQuery();
-    if (!instant) showToast(`${next.label} · 观测中`);
+    // T9 I4: the picker itself changes form first — no per-step toast.
   };
   if (instant) { go(); return; }
   sceneTransitioning = true;
@@ -4805,7 +4815,7 @@ function openMoodSheet(entry = null, options = {}) {
   updateAIPrivacyNote();
   if (aiStatusEl) aiStatusEl.textContent = '';
   if (aiResultEl) { aiResultEl.hidden = true; aiResultEl.innerHTML = ''; aiResultEl.classList.remove('is-crisis'); }
-  if (sheetSave) sheetSave.disabled = false;
+  if (sheetSave) { sheetSave.disabled = false; sheetSave.textContent = '存入天气台'; }
   if (aiAnalyzeBtn) aiAnalyzeBtn.disabled = false;
   renderSheetWeather();
   renderMoodControls();
@@ -4986,11 +4996,11 @@ function saveMood() {
   const date = (moodDateInput?.value || currentEntryDate || today).slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     showToast('请选择一个有效日期');
-    return;
+    return false;
   }
   if (date > today) {
     showToast('还不能记录未来');
-    return;
+    return false;
   }
   const controls = { ...weatherValues[state.weather] };
   const existing = editingMoodId ? moodEntries.find((m) => m.id === editingMoodId) : null;
@@ -5076,14 +5086,15 @@ function saveMood() {
     const total = Object.keys(cardUnlocks).length;
     const sceneId = unlocked.card.sceneId;
     const sceneCount = CARD_CATALOG.filter((card) => card.sceneId === sceneId && cardUnlocks[card.id]).length;
-    showToast(`新卡收录 · ${unlocked.card.title} · ${total}/${CARD_TOTAL}`);
-    if (sceneCount === 32) setTimeout(() => showToast(`${CARD_SCENES.find((scene) => scene.id === sceneId)?.label || '这个场景'}已集齐 · 32/32`), 900);
-    if (total === CARD_TOTAL) setTimeout(() => showToast('卡册已集齐 · 160/160'), 1200);
+    showToast(`新卡收录 · ${unlocked.card.title} · ${total}/${CARD_TOTAL}`, recordBtn);
+    if (sceneCount === 32) setTimeout(() => showToast(`${CARD_SCENES.find((scene) => scene.id === sceneId)?.label || '这个场景'}已集齐 · 32/32`, recordBtn), 900);
+    if (total === CARD_TOTAL) setTimeout(() => showToast('卡册已集齐 · 160/160', recordBtn), 1200);
   } else if (unlocked.card) {
-    showToast(`再次遇见 · ${unlocked.card.title}`);
+    showToast(`再次遇见 · ${unlocked.card.title}`, recordBtn);
   } else {
-    showToast('已存入记忆库');
+    showToast('已存入记忆库', recordBtn);
   }
+  return true;
 }
 function entryTimeLabel(entry) {
   return new Date(entry.createdAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
@@ -7033,6 +7044,16 @@ function toggleHomePanel(id) {
   panel.hidden = !willOpen;
   const btn = homePanelButtons[id];
   if (btn) btn.setAttribute('aria-expanded', String(willOpen));
+  // T9 I4: each panel opens out of its own entry button.
+  if (willOpen && panel.animate && !reducedMotion) {
+    const trigger = btn ? btn.getBoundingClientRect() : panel.getBoundingClientRect();
+    const rect = panel.getBoundingClientRect();
+    panel.style.transformOrigin = `${Math.round(trigger.left + trigger.width / 2 - rect.left)}px ${Math.round(trigger.top - rect.top)}px`;
+    panel.animate(
+      [{ opacity: 0, transform: 'scale(0.94)' }, { opacity: 1, transform: 'scale(1)' }],
+      { duration: 170, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    );
+  }
 }
 for (const [id, btn] of Object.entries(homePanelButtons)) {
   if (btn) btn.addEventListener('click', (event) => {
@@ -7343,7 +7364,17 @@ if (moodDateInput) moodDateInput.addEventListener('change', () => {
 });
 if (sheetClose) sheetClose.addEventListener('click', closeMoodSheet);
 if (sheetCancel) sheetCancel.addEventListener('click', closeMoodSheet);
-if (sheetSave) sheetSave.addEventListener('click', saveMood);
+if (sheetSave) sheetSave.addEventListener('click', () => {
+  if (sheetSave.disabled) return;
+  // T9 I4: the commit button reports its own progress right away.
+  sheetSave.disabled = true;
+  sheetSave.textContent = '保存中…';
+  const saved = saveMood();
+  if (saved === false) {
+    sheetSave.disabled = false;
+    sheetSave.textContent = '存入天气台';
+  }
+});
 // T6A: the sheet handle is a real pointer/touch drag-to-close (threshold + pointercancel),
 // not a decorative fake. Keyboard users still close via Esc / 关闭 / 取消.
 const sheetHandleEl = document.querySelector('.sheet-handle');
@@ -7637,10 +7668,25 @@ camera.zoom = zoomCurrent;
 camera.updateProjectionMatrix();
 if (PARAMS.get('scene') && SCENES[PARAMS.get('scene')]?.available) switchScene(PARAMS.get('scene'), { instant: true });
 
-function showToast(text) {
+function showToast(text, anchor = null) {
   const toast = document.querySelector(".toast");
   if (!toast) return;
   toast.textContent = text;
+  // T9 I4: success/failure copy lands near its trigger when one is given.
+  if (anchor && anchor.getBoundingClientRect) {
+    const rect = anchor.getBoundingClientRect();
+    toast.style.left = `${Math.round(Math.min(window.innerWidth - 160, Math.max(16, rect.left + rect.width / 2)))}px`;
+    toast.style.top = `${Math.round(Math.max(12, rect.top - 40))}px`;
+    toast.style.bottom = 'auto';
+    toast.style.transform = 'translateX(-50%)';
+    toast.classList.add('is-anchored');
+  } else {
+    toast.style.left = '';
+    toast.style.top = '';
+    toast.style.bottom = '';
+    toast.style.transform = '';
+    toast.classList.remove('is-anchored');
+  }
   toast.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove("show"), 1200);
